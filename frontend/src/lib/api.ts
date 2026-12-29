@@ -32,6 +32,12 @@ async function fetchApi<T>(
   const defaultHeaders: Record<string, string> = {
     "Content-Type": "application/json",
   };
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem("cura_token");
+    if (token) {
+      defaultHeaders.Authorization = `Bearer ${token}`;
+    }
+  }
 
   const config: RequestInit = {
     ...options,

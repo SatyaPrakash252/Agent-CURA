@@ -34,16 +34,22 @@ export function useWebSocket({ sessionId, onTranscriptChunk, onStatusChange, onE
     updateStatus('connecting');
 
     try {
+      const authToken = typeof window !== 'undefined' ? localStorage.getItem('cura_token') : null;
+
       // 1. Try to fetch a temporary direct Deepgram token from the backend
       let tempToken = "";
-      try {
-        const tokenResp = await fetch(`${API_BASE_URL}/api/v1/transcribe/token`);
-        if (tokenResp.ok) {
-          const tokenData = await tokenResp.json();
-          tempToken = tokenData.token;
+      if (authToken) {
+        try {
+          const tokenResp = await fetch(`${API_BASE_URL}/api/v1/transcribe/token`, {
+            headers: { Authorization: `Bearer ${authToken}` },
+          });
+          if (tokenResp.ok) {
+            const tokenData = await tokenResp.json();
+            tempToken = tokenData.token;
+          }
+        } catch (tokenErr) {
+          console.warn("Could not fetch temporary Deepgram token from backend, falling back to proxy:", tokenErr);
         }
-      } catch (tokenErr) {
-        console.warn("Could not fetch temporary Deepgram token from backend, falling back to proxy:", tokenErr);
       }
 
       let ws: WebSocket;
@@ -55,10 +61,14 @@ export function useWebSocket({ sessionId, onTranscriptChunk, onStatusChange, onE
         ws = new WebSocket(url, ["token", tempToken]);
         setSttEngine('deepgram');
       } else {
-        // Fallback: Backend-proxied WebSocket Streaming
+        // Fallback: Backend-proxied WebSocket Streaming (authenticated via short-lived token query param)
         console.log("Establishing backend-proxied WebSocket connection...");
-        const url = language
-          ? `${WS_BASE_URL}/ws/v1/audio/${sessionId}?language=${encodeURIComponent(language)}`
+        const params = new URLSearchParams();
+        if (language) params.set("language", language);
+        if (authToken) params.set("token", authToken);
+        const query = params.toString();
+        const url = query
+          ? `${WS_BASE_URL}/ws/v1/audio/${sessionId}?${query}`
           : `${WS_BASE_URL}/ws/v1/audio/${sessionId}`;
         ws = new WebSocket(url);
       }
@@ -143,9 +153,12 @@ export function useWebSocket({ sessionId, onTranscriptChunk, onStatusChange, onE
       ws.onclose = (event) => {
         wsRef.current = null;
 
-        // Don't reconnect on normal closure
-        if (event.code === 1000 || event.code === 1001) {
+        // Don't reconnect on normal closure or auth failure (4401)
+        if (event.code === 1000 || event.code === 1001 || event.code === 4401) {
           updateStatus('disconnected');
+          if (event.code === 4401) {
+            onError?.('Authentication required for audio streaming. Please sign in again.');
+          }
           return;
         }
 
