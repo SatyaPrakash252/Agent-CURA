@@ -150,7 +150,7 @@ def is_supabase_available() -> bool:
         return _supabase_available
 
     settings = get_settings()
-    if not settings.SUPABASE_URL or not settings.SUPABASE_KEY:
+    if not settings.SUPABASE_URL or not settings.SUPABASE_SERVICE_ROLE_KEY:
         _supabase_available = False
         _supabase_last_check = now
         return False
@@ -180,11 +180,16 @@ def is_supabase_available() -> bool:
         logger.warning("Supabase unavailable (%s) — using local SQLite fallback.", e)
         return False
 def get_supabase() -> Client:
-    """Return a singleton Supabase client instance."""
+    """Return a singleton Supabase client instance authenticated with the service role key."""
     global _supabase_client
     if _supabase_client is None:
         settings = get_settings()
-        _supabase_client = create_client(settings.SUPABASE_URL, settings.SUPABASE_KEY)
+        if not settings.SUPABASE_SERVICE_ROLE_KEY:
+            raise RuntimeError("SUPABASE_SERVICE_ROLE_KEY is required for backend database access")
+        _supabase_client = create_client(
+            settings.SUPABASE_URL,
+            settings.SUPABASE_SERVICE_ROLE_KEY,
+        )
     return _supabase_client
 
 
