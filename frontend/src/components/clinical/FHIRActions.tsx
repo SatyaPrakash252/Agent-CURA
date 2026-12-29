@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { API_V1 } from '../../lib/constants';
+import { authFetch } from '../../lib/authClient';
 import type { ClinicalIntent } from '../../types';
 
 interface FHIRActionsProps {
@@ -38,12 +39,8 @@ export default function FHIRActions({ sessionId, intents, fhirBundle }: FHIRActi
     // 2. Call backend to record the actual transmission of the FHIR bundle
     if (sessionId && !isDemo) {
       try {
-        const token = localStorage.getItem('cura_token');
-        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-        
-        await fetch(`${API_V1}/fhir/transmit/${sessionId}`, {
+        await authFetch(`${API_V1}/fhir/transmit/${sessionId}`, {
           method: 'POST',
-          headers: headers,
         });
       } catch (err) {
         console.error("Failed to transmit FHIR bundle:", err);

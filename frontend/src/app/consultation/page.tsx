@@ -12,6 +12,7 @@ import Button from '../../components/ui/Button';
 import Loader from '../../components/ui/Loader';
 import { ToastContainer } from '../../components/ui/Toast';
 import { API_V1 } from '../../lib/constants';
+import { authFetch } from '../../lib/authClient';
 import { useToast } from '../../hooks/useToast';
 import { generateReport } from '../../lib/generateReport';
 import type { SpeakerSegment, TranscriptChunk, ConsultationResult } from '../../types';
@@ -49,9 +50,7 @@ export default function ConsultationPage() {
 
   const fetchExistingPatients = async () => {
     try {
-      const token = localStorage.getItem('cura_token');
-      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await fetch(`${API_V1}/patients?limit=100`, { headers });
+      const res = await authFetch(`${API_V1}/patients?limit=100`);
       if (res.ok) {
         setExistingPatients(await res.json());
       }
@@ -224,13 +223,9 @@ export default function ConsultationPage() {
         });
       }, 3000);
 
-      const token = localStorage.getItem('cura_token');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      const res = await fetch(`${API_V1}/consultation/finalize`, {
+      const res = await authFetch(`${API_V1}/consultation/finalize`, {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           session_id: finalSessionId,
           patient_id: patientId,

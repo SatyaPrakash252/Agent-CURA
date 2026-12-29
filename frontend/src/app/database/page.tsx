@@ -9,6 +9,7 @@ import { ToastContainer } from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import { useAuth } from '../../hooks/useAuth'; // updated ref
 import { API_V1 } from '../../lib/constants';
+import { authFetch } from '../../lib/authClient';
 
 interface DBTable {
   name: string;
@@ -38,9 +39,7 @@ export default function DatabaseExplorerPage() {
   // Fetch Tables Metadata
   const fetchTables = async () => {
     try {
-      const token = localStorage.getItem('cura_token');
-      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await fetch(`${API_V1}/database/tables`, { headers });
+      const res = await authFetch(`${API_V1}/database/tables`);
       if (res.ok) {
         setTables(await res.json());
       }
@@ -56,9 +55,7 @@ export default function DatabaseExplorerPage() {
     setLoading(true);
     setExpandedRowId(null);
     try {
-      const token = localStorage.getItem('cura_token');
-      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await fetch(`${API_V1}/database/tables/${tableName}?limit=100`, { headers });
+      const res = await authFetch(`${API_V1}/database/tables/${tableName}?limit=100`);
       if (res.ok) {
         setRows(await res.json());
       } else {
@@ -89,15 +86,11 @@ export default function DatabaseExplorerPage() {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      const token = localStorage.getItem('cura_token');
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      const res = await fetch(`${API_V1}/database/tables/${deleteTarget.table}/${deleteTarget.id}`, {
+      const res = await authFetch(`${API_V1}/database/tables/${deleteTarget.table}/${deleteTarget.id}`, {
         method: 'DELETE',
-        headers,
+        headers: {
+          'Content-Type': 'application/json',
+        },
       });
 
       if (res.ok) {

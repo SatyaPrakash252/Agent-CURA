@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Badge from '../../components/ui/Badge';
 import Loader from '../../components/ui/Loader';
 import { API_V1 } from '../../lib/constants';
+import { authFetch } from '../../lib/authClient';
 
 interface HistoryRecord {
   session_id: string;
@@ -29,9 +30,7 @@ export default function HistoryPage() {
   useEffect(() => {
     const fetchPatients = async () => {
       try {
-        const token = localStorage.getItem('cura_token');
-        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-        const res = await fetch(`${API_V1}/patients?limit=100`, { headers });
+        const res = await authFetch(`${API_V1}/patients?limit=100`);
         if (res.ok) setAllPatients(await res.json());
       } catch {}
     };
@@ -43,9 +42,7 @@ export default function HistoryPage() {
     if (!patientId.trim()) { setRecords([]); return; }
     setLoading(true);
     try {
-      const token = localStorage.getItem('cura_token');
-      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await fetch(`${API_V1}/patients/${encodeURIComponent(patientId)}/history`, { headers });
+      const res = await authFetch(`${API_V1}/patients/${encodeURIComponent(patientId)}/history`);
       if (res.ok) {
         const data = await res.json();
         setRecords(Array.isArray(data) ? data : []);
@@ -60,9 +57,7 @@ export default function HistoryPage() {
   const fetchRecentConsultations = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('cura_token');
-      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await fetch(`${API_V1}/consultation/`, { headers });
+      const res = await authFetch(`${API_V1}/consultation/`);
       if (res.ok) {
         const data = await res.json();
         setRecords(Array.isArray(data) ? data : []);

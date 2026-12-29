@@ -6,6 +6,7 @@ import Modal from '../../components/ui/Modal';
 import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import { API_V1 } from '../../lib/constants';
+import { authFetch } from '../../lib/authClient';
 import type { PatientResponse, ConsultationResult } from '../../types';
 
 export default function PatientsPage() {
@@ -20,9 +21,7 @@ export default function PatientsPage() {
   const fetchPatients = async (search = '') => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('cura_token');
-      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await fetch(`${API_V1}/patients?search=${encodeURIComponent(search)}&limit=50`, { headers });
+      const res = await authFetch(`${API_V1}/patients?search=${encodeURIComponent(search)}&limit=50`);
       if (res.ok) setPatients(await res.json());
     } catch {}
     setLoading(false);
@@ -32,11 +31,9 @@ export default function PatientsPage() {
 
   const handleAdd = async () => {
     try {
-      const token = localStorage.getItem('cura_token');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-      const res = await fetch(`${API_V1}/patients/`, {
-        method: 'POST', headers,
+      const res = await authFetch(`${API_V1}/patients/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...form, age: form.age ? parseInt(form.age) : null }),
       });
       if (res.ok) { setShowModal(false); setForm({ patient_id: '', name: '', age: '', gender: '', contact: '', notes: '' }); fetchPatients(); }
@@ -47,9 +44,7 @@ export default function PatientsPage() {
     setSelectedPatient(patient);
     setHistoryLoading(true);
     try {
-      const token = localStorage.getItem('cura_token');
-      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-      const res = await fetch(`${API_V1}/patients/${patient.patient_id}/history`, { headers });
+      const res = await authFetch(`${API_V1}/patients/${patient.patient_id}/history`);
       if (res.ok) setHistory(await res.json());
     }
     catch { setHistory([]); }

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Badge from '../components/ui/Badge';
 import { API_V1 } from '../lib/constants';
+import { authFetch } from '../lib/authClient';
 import { useAuth } from '../hooks/useAuth'; // updated ref
 
 interface DashboardStats {
@@ -36,9 +37,6 @@ export default function DashboardPage() {
   }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem('cura_token');
-    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-
     // Health check with retry (handles Render free tier cold starts)
     const checkHealth = async (retries = 3, delay = 3000): Promise<boolean> => {
       for (let i = 0; i < retries; i++) {
@@ -63,8 +61,8 @@ export default function DashboardPage() {
         if (isOnline) {
           // Only fetch data if backend is reachable
           const [statsRes, recentRes] = await Promise.allSettled([
-            fetch(`${API_V1}/consultation/stats/dashboard`, { headers }),
-            fetch(`${API_V1}/consultation/`, { headers }),
+            authFetch(`${API_V1}/consultation/stats/dashboard`),
+            authFetch(`${API_V1}/consultation/`),
           ]);
 
           if (statsRes.status === 'fulfilled' && statsRes.value.ok) {
