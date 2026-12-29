@@ -8,6 +8,7 @@ import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.config import DEFAULT_ORG_ID
 from app.middleware.auth import get_current_user
 from app.models.database import (
     get_consultation,
@@ -26,20 +27,10 @@ async def transmit_fhir_bundle(
     user: dict = Depends(get_current_user),
 ) -> dict:
     """
-    Transmit (record) a FHIR bundle for a consultation.
-
-    In a production environment, this would forward the bundle to an
-    actual FHIR server (e.g., HAPI FHIR, Azure FHIR). Currently, it
-    records the transmission in the database for audit purposes.
-
-    Args:
-        session_id: The consultation session identifier.
-
-    Returns:
-        Transmission status with bundle summary.
+    Transmit (record) a FHIR bundle for a consultation scoped to the caller's org_id.
     """
-    # Fetch the consultation
-    consultation = await get_consultation(session_id)
+    org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
+    consultation = await get_consultation(session_id, org_id=org_id)
     if consultation is None:
         raise HTTPException(
             status_code=404,
@@ -55,20 +46,23 @@ async def transmit_fhir_bundle(
 
     patient_id = consultation.get("patient_id", "unknown")
 
-    # Save the transmission record
-    result = await save_fhir_transmission(
+    await save_fhir_transmission(
         session_id=session_id,
         patient_id=patient_id,
         bundle=fhir_bundle,
+        org_id=org_id,
     )
 
-    # Audit log
     await log_audit(
         username=user.get("username", "unknown"),
         action="fhir_transmit",
         resource_type="fhir_bundle",
         resource_id=session_id,
-        details={"patient_id": patient_id, "resource_count": len(fhir_bundle.get("entry", []))},
+        details={
+            "patient_id": patient_id,
+            "org_id": org_id,
+            "resource_count": len(fhir_bundle.get("entry", [])),
+        },
     )
 
     resource_count = len(fhir_bundle.get("entry", []))

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { WS_BASE_URL, API_BASE_URL } from '../lib/constants';
+import { authFetch, getAccessToken, refreshAccessToken } from '../lib/authClient';
 import type { TranscriptChunk } from '../types';
 
 interface UseWebSocketOptions {
@@ -34,19 +35,21 @@ export function useWebSocket({ sessionId, onTranscriptChunk, onStatusChange, onE
     updateStatus('connecting');
 
     try {
-      const authToken = typeof window !== 'undefined' ? localStorage.getItem('cura_token') : null;
+      let authToken = getAccessToken();
+      if (!authToken) {
+        authToken = await refreshAccessToken();
+      }
 
       // 1. Try to fetch a temporary direct Deepgram token from the backend
       let tempToken = "";
       if (authToken) {
         try {
-          const tokenResp = await fetch(`${API_BASE_URL}/api/v1/transcribe/token`, {
-            headers: { Authorization: `Bearer ${authToken}` },
-          });
+          const tokenResp = await authFetch(`${API_BASE_URL}/api/v1/transcribe/token`);
           if (tokenResp.ok) {
             const tokenData = await tokenResp.json();
             tempToken = tokenData.token;
           }
+          authToken = getAccessToken() || authToken;
         } catch (tokenErr) {
           console.warn("Could not fetch temporary Deepgram token from backend, falling back to proxy:", tokenErr);
         }

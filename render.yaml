@@ -32,7 +32,11 @@ services:
       - key: JWT_ALGORITHM
         value: HS256
       - key: JWT_EXPIRY_MINUTES
-        value: "480"
+        value: "60"
+      - key: REFRESH_TOKEN_EXPIRE_DAYS
+        value: "7"
+      - key: SIGNUP_INVITE_CODE
+        sync: false
       - key: ADMIN_USERNAME
         value: admin
       - key: ADMIN_PASSWORD

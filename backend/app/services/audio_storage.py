@@ -10,6 +10,7 @@ import logging
 import os
 import wave
 
+from app.config import DEFAULT_ORG_ID
 from app.models.database import get_supabase, save_audio_metadata
 
 logger = logging.getLogger(__name__)
@@ -48,6 +49,7 @@ async def save_audio_to_storage(
     audio_data: bytes,
     sample_rate: int,
     content_type: str = "audio/pcm",
+    org_id: str = DEFAULT_ORG_ID,
 ) -> str:
     """
     Save audio to storage and record metadata.
@@ -116,7 +118,7 @@ async def save_audio_to_storage(
             logger.info("Audio saved locally: %s", local_path)
 
         # Save metadata
-        await save_audio_metadata(session_id, patient_id, file_url, duration_seconds)
+        await save_audio_metadata(session_id, patient_id, file_url, duration_seconds, org_id=org_id)
 
         logger.info(
             "Audio saved for session %s (%.1fs, %d bytes %s)",

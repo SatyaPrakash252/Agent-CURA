@@ -12,6 +12,7 @@ supabase
 python-multipart
 websockets
 PyJWT
+passlib[bcrypt]
 
 # Testing
 pytest

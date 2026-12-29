@@ -29,7 +29,7 @@ from fastapi import (
     WebSocketDisconnect,
 )
 
-from app.config import get_settings
+from app.config import DEFAULT_ORG_ID, get_settings
 from app.middleware.auth import decode_token, get_current_user
 from app.services.audio_storage import save_audio_to_storage
 from app.services.transcriber import transcribe_audio
@@ -213,6 +213,7 @@ async def upload_consultation_audio(
         base_content_type,
         user.get("username", "unknown"),
     )
+    org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
     try:
         file_url = await save_audio_to_storage(
             session_id=session_id,
@@ -220,6 +221,7 @@ async def upload_consultation_audio(
             audio_data=content,
             sample_rate=SAMPLE_RATE,
             content_type=base_content_type,
+            org_id=org_id,
         )
         return {
             "status": "success",
@@ -235,15 +237,17 @@ def is_ws_open(ws) -> bool:
     """Check if the WebSocket connection is open across websockets versions."""
     if ws is None:
         return False
-    if hasattr(ws, "state"):
-        try:
-            from websockets import State
+    try:
+        from websockets import State
 
-            return ws.state == State.OPEN
-        except ImportError:
-            pass
-    if hasattr(ws, "closed"):
-        return not ws.closed
+        ws_state = getattr(ws, "state", None)
+        if isinstance(ws_state, State):
+            return ws_state == State.OPEN
+    except ImportError:
+        pass
+    closed = getattr(ws, "closed", None)
+    if isinstance(closed, bool):
+        return not closed
     return True
 
 
@@ -307,11 +311,12 @@ async def audio_websocket(
 ) -> None:
     # Authenticate BEFORE calling accept()
     payload = decode_token(token) if token else None
-    if not payload or not payload.get("sub"):
+    if not payload or not payload.get("sub") or payload.get("must_change_password"):
         logger.warning("[%s] Rejected unauthenticated WebSocket connection", session_id)
         await websocket.close(code=4401)
         return
 
+    ws_org_id = str(payload.get("org_id") or DEFAULT_ORG_ID)
     await websocket.accept()
     logger.info("[%s] WebSocket connected (user: %s)", session_id, payload.get("sub"))
 
@@ -670,6 +675,7 @@ async def audio_websocket(
                                     patient_id=patient_id,
                                     audio_data=bytes(all_audio_data),
                                     sample_rate=SAMPLE_RATE,
+                                    org_id=ws_org_id,
                                 )
                                 await websocket.send_json(
                                     {

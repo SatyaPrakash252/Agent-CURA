@@ -15,6 +15,7 @@ from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 _DEFAULT_JWT_PLACEHOLDER = "change-this-to-a-random-64-char-string"
+DEFAULT_ORG_ID = "00000000-0000-0000-0000-000000000000"
 _ADMIN_PASSWORD_PLACEHOLDERS = {
     "",
     "admin123",
@@ -85,7 +86,9 @@ class Settings(BaseSettings):
     # --- JWT Authentication ---
     JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
-    JWT_EXPIRY_MINUTES: int = 480
+    JWT_EXPIRY_MINUTES: int = 60
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    SIGNUP_INVITE_CODE: str | None = None
 
     # --- Default Admin (created on first startup if no users exist) ---
     ADMIN_USERNAME: str = "admin"

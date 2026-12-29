@@ -7,14 +7,14 @@ with error recovery and timing instrumentation.
 
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from app.agents.auditor import AuditorAgent
 from app.agents.billing import BillingAgent
-from app.agents.scribe import ScribeAgent
 from app.agents.diarizer_refiner import DiarizerRefinerAgent
-from app.config import get_settings
+from app.agents.scribe import ScribeAgent
+from app.config import DEFAULT_ORG_ID, get_settings
 from app.models.database import save_consultation
 from app.models.schemas import (
     BillingCode,
@@ -56,6 +56,7 @@ class Orchestrator:
         patient_id: str,
         session_id: str,
         speaker_segments: list[SpeakerSegment] | None = None,
+        org_id: str = DEFAULT_ORG_ID,
     ) -> ConsultationResult:
         """
         Process a complete consultation through the multi-agent pipeline.
@@ -85,17 +86,26 @@ class Orchestrator:
 
         # --- Stage 0: Speaker Diarization Refinement ---
         settings = get_settings()
-        has_deepgram = bool(settings.DEEPGRAM_API_KEY and len(settings.DEEPGRAM_API_KEY.strip()) > 0)
+        has_deepgram = bool(
+            settings.DEEPGRAM_API_KEY and len(settings.DEEPGRAM_API_KEY.strip()) > 0
+        )
 
         if speaker_segments:
             if has_deepgram:
-                logger.info("[%s] Stage 0: Skipping Speaker Diarization Refinement (Deepgram native diarization active)", session_id)
+                logger.info(
+                    "[%s] Stage 0: Skipping Speaker Diarization Refinement (Deepgram native diarization active)",
+                    session_id,
+                )
             else:
                 try:
-                    logger.info("[%s] Stage 0: Running Speaker Diarization Refinement...", session_id)
+                    logger.info(
+                        "[%s] Stage 0: Running Speaker Diarization Refinement...", session_id
+                    )
                     speaker_segments = await self._refiner.refine_segments(speaker_segments)
                     # Re-generate the transcript with the corrected speaker labels
-                    transcript = "\n".join([f"{seg.speaker}: {seg.text}" for seg in speaker_segments])
+                    transcript = "\n".join(
+                        [f"{seg.speaker}: {seg.text}" for seg in speaker_segments]
+                    )
                 except Exception as e:
                     logger.error("[%s] Speaker Diarization Refinement failed: %s", session_id, e)
 
@@ -198,9 +208,7 @@ class Orchestrator:
 
         # --- Post-processing: Clinical Safety Check ---
         if soap.plan:
-            requires_review, safety_message = self._safety.verify_clinical_safety(
-                soap.plan
-            )
+            requires_review, safety_message = self._safety.verify_clinical_safety(soap.plan)
             if requires_review:
                 safety_flags.append(
                     SafetyFlag(
@@ -229,9 +237,7 @@ class Orchestrator:
                     sr = create_service_request(patient_id, intent.item)
                     fhir_resources.append(sr)
                 elif intent.type == "MEDICINE":
-                    mr = create_medication_request(
-                        patient_id, intent.item, intent.item
-                    )
+                    mr = create_medication_request(patient_id, intent.item, intent.item)
                     fhir_resources.append(mr)
 
             fhir_bundle = create_bundle(patient_id, session_id, fhir_resources)
@@ -252,12 +258,12 @@ class Orchestrator:
             redacted_transcript=redacted_transcript,
             fhir_bundle=fhir_bundle,
             confidence_score=confidence_score,
-            created_at=datetime.now(timezone.utc).isoformat(),
+            created_at=datetime.now(UTC).isoformat(),
         )
 
         # --- Save to database ---
         try:
-            await save_consultation(session_id, patient_id, result)
+            await save_consultation(session_id, patient_id, result, org_id=org_id)
         except Exception as e:
             logger.error("[%s] Failed to save consultation to DB: %s", session_id, e)
 

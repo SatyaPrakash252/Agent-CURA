@@ -4,6 +4,7 @@
    =========================================== */
 
 import { API_V1 } from "./constants";
+import { authFetch } from "./authClient";
 import type {
   ConsultationResult,
   ConsultationFinalizeRequest,
@@ -32,12 +33,6 @@ async function fetchApi<T>(
   const defaultHeaders: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  if (typeof window !== "undefined") {
-    const token = localStorage.getItem("cura_token");
-    if (token) {
-      defaultHeaders.Authorization = `Bearer ${token}`;
-    }
-  }
 
   const config: RequestInit = {
     ...options,
@@ -48,7 +43,7 @@ async function fetchApi<T>(
   };
 
   try {
-    const response = await fetch(url, config);
+    const response = await authFetch(url, config);
 
     if (!response.ok) {
       const errorBody = await response.text().catch(() => "Unknown error");

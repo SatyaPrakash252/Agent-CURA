@@ -5,6 +5,7 @@ import { useWebSocket } from '../../hooks/useWebSocket';
 import { useAudioRecorder } from '../../hooks/useAudioRecorder';
 import type { TranscriptChunk } from '../../types';
 import { API_BASE_URL } from '../../lib/constants';
+import { authFetch } from '../../lib/authClient';
 import ClinicalAgentOrb from './ClinicalAgentOrb';
 
 interface AudioRecorderProps {
@@ -69,14 +70,10 @@ export default function AudioRecorder({ sessionId, patientId, onTranscriptChunk,
             formData.append("file", audioBlob, "consultation.wav");
             formData.append("patient_id", patientId);
 
-            const token = typeof window !== 'undefined' ? localStorage.getItem('cura_token') : null;
-            const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-
             const uploadUrl = `${API_BASE_URL}/api/v1/transcribe/upload-audio/${sessionId}`;
             console.log(`Uploading accumulated audio recording to: ${uploadUrl} (${audioBlob.size} bytes)...`);
-            const uploadResp = await fetch(uploadUrl, {
+            const uploadResp = await authFetch(uploadUrl, {
               method: "POST",
-              headers,
               body: formData,
             });
             if (uploadResp.ok) {

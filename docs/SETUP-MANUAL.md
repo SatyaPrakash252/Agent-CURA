@@ -45,3 +45,24 @@ Confirm `Before` and `After` counts are `0` for `session_id = 'audit-synthetic-2
 Because `WS /ws/v1/audio/{session_id}`, `GET /api/v1/transcribe/token`, and `POST /api/v1/transcribe/upload-audio/{session_id}` now require JWT auth and `audio/wav` / `audio/webm` content types:
 1. Trigger a deploy on **Render** (`project-cura-backend`) after setting all Phase 1 env vars.
 2. Deploy the matching **Vercel** frontend (`agent-cura.vercel.app`) so browser clients send `Authorization: Bearer <token>`, `?token=<jwt>` on WebSockets, and `audio/wav` blobs.
+
+---
+
+## Phase 2 — Real Authentication, Roles, and Tenancy
+
+### 1. Apply Auth Hardening Migration in Supabase
+1. Open **Supabase Dashboard** → your project → **SQL Editor** → **New query**.
+2. Paste the contents of [004_auth_hardening.sql](file:///d:/Agent-CURA/backend/migrations/004_auth_hardening.sql) and run it.
+   - Enforces `users.org_id NOT NULL`, adds `users.must_change_password`, and creates the `refresh_tokens` table with RLS denying `anon`/`authenticated`.
+
+### 2. Reset legacy SHA-256 users (if your Supabase `users` table predates Phase 2)
+Because Phase 2 replaces SHA-256 password hashing with bcrypt:
+1. In **Supabase Dashboard → Table Editor → `users`** (or SQL Editor), delete any pre-Phase-2 `admin` row (`DELETE FROM public.users WHERE username = 'admin' AND password_hash NOT LIKE '$2%';`).
+2. Restart the backend so `bootstrap_admin_user()` creates `admin` with a bcrypt hash and `must_change_password = true`.
+3. Sign in once with `ADMIN_PASSWORD` and immediately complete the mandatory password change via `/auth/change-password` (or the login screen).
+
+### 3. Configure invitation-only signup in Render
+1. In **Render Dashboard** → `project-cura-backend` → **Environment**:
+   - Ensure `JWT_EXPIRY_MINUTES` = `60` and `REFRESH_TOKEN_EXPIRE_DAYS` = `7`.
+   - Set `SIGNUP_INVITE_CODE` to a secret invite code if you want clinicians to self-register; leave it unset to disable public signup in production.
+

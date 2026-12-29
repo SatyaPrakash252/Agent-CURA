@@ -1,35 +1,39 @@
 """
 Project Cura - Supabase Database Client with Local SQLite Fallback.
 
-Key design change: Instead of a permanent one-way _use_local_sqlite flag,
-every operation now dynamically tries Supabase first and falls back to SQLite
-per-operation. This ensures that if Supabase comes back online after a temporary
-outage, data automatically goes to Supabase again.
-
-The SQLite fallback ensures the app works even if Supabase is completely down.
+Every PHI query is scoped by org_id. SQLite fallback will be removed
+in Phase 3 once Alembic + Postgres migrations are active.
 """
 
-import logging
-import os
-import sqlite3
 import json
+import logging
+import socket
+import sqlite3
 import time
-from datetime import datetime, timezone
+import urllib.parse
+from datetime import UTC, datetime
 
 from supabase import Client, create_client
 
-from app.config import get_settings
+from app.config import DEFAULT_ORG_ID, get_settings
 from app.models.schemas import ConsultationResult, PatientCreate
 
 logger = logging.getLogger(__name__)
 
 _supabase_client: Client | None = None
 _local_db_initialized = False
-_supabase_available: bool | None = None  # None = not checked yet, True/False = last known state
+_supabase_available: bool | None = None
 _supabase_last_check: float = 0.0
-_SUPABASE_RECHECK_INTERVAL = 120.0  # Re-check Supabase availability every 2 minutes
+_SUPABASE_RECHECK_INTERVAL = 120.0
 
 DB_FILE = "cura_local.db"
+
+
+def _ensure_column(c: sqlite3.Cursor, table: str, column: str, definition: str) -> None:
+    """Safely add a column to an existing local SQLite table if missing."""
+    cols = {row[1] for row in c.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in cols:
+        c.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 def _init_local_db():
@@ -41,12 +45,13 @@ def _init_local_db():
         conn = sqlite3.connect(DB_FILE)
         c = conn.cursor()
 
-        # Create consultations table
-        c.execute("""
+        c.execute(
+            f"""
         CREATE TABLE IF NOT EXISTS consultations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             session_id TEXT UNIQUE,
             patient_id TEXT,
+            org_id TEXT NOT NULL DEFAULT '{DEFAULT_ORG_ID}',
             subjective TEXT,
             objective TEXT,
             assessment TEXT,
@@ -57,36 +62,42 @@ def _init_local_db():
             fhir_payload TEXT,
             created_at TEXT
         )
-        """)
+        """
+        )
 
-        # Create patients table
-        c.execute("""
+        c.execute(
+            f"""
         CREATE TABLE IF NOT EXISTS patients (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
-            patient_id TEXT UNIQUE,
+            patient_id TEXT NOT NULL,
+            org_id TEXT NOT NULL DEFAULT '{DEFAULT_ORG_ID}',
             name TEXT,
             age INTEGER,
             gender TEXT,
             contact TEXT,
             notes TEXT,
-            created_at TEXT
+            created_at TEXT,
+            UNIQUE(org_id, patient_id)
         )
-        """)
+        """
+        )
 
-        # Create audio_recordings table
-        c.execute("""
+        c.execute(
+            f"""
         CREATE TABLE IF NOT EXISTS audio_recordings (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             session_id TEXT,
             patient_id TEXT,
+            org_id TEXT NOT NULL DEFAULT '{DEFAULT_ORG_ID}',
             file_url TEXT,
             duration_seconds REAL,
             created_at TEXT
         )
-        """)
+        """
+        )
 
-        # Create users table
-        c.execute("""
+        c.execute(
+            f"""
         CREATE TABLE IF NOT EXISTS users (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT UNIQUE,
@@ -95,14 +106,31 @@ def _init_local_db():
             role TEXT,
             expertise TEXT,
             credentials TEXT,
+            org_id TEXT NOT NULL DEFAULT '{DEFAULT_ORG_ID}',
+            must_change_password INTEGER DEFAULT 0,
             is_active INTEGER DEFAULT 1,
             created_at TEXT,
             last_login TEXT
         )
-        """)
+        """
+        )
 
-        # Create audit_log table
-        c.execute("""
+        c.execute(
+            """
+        CREATE TABLE IF NOT EXISTS refresh_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            token_hash TEXT UNIQUE NOT NULL,
+            expires_at TEXT NOT NULL,
+            revoked_at TEXT,
+            user_agent TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+        )
+
+        c.execute(
+            """
         CREATE TABLE IF NOT EXISTS audit_log (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             username TEXT,
@@ -113,20 +141,28 @@ def _init_local_db():
             details TEXT,
             created_at TEXT
         )
-        """)
+        """
+        )
 
-        # Create fhir_transmissions table
-        c.execute("""
+        c.execute(
+            f"""
         CREATE TABLE IF NOT EXISTS fhir_transmissions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             session_id TEXT,
             patient_id TEXT,
+            org_id TEXT NOT NULL DEFAULT '{DEFAULT_ORG_ID}',
             bundle TEXT,
             status TEXT,
             transmitted_at TEXT,
             created_at TEXT
         )
-        """)
+        """
+        )
+
+        # Upgrade any pre-existing local SQLite file cleanly
+        for tbl in ("consultations", "patients", "audio_recordings", "users", "fhir_transmissions"):
+            _ensure_column(c, tbl, "org_id", f"TEXT NOT NULL DEFAULT '{DEFAULT_ORG_ID}'")
+        _ensure_column(c, "users", "must_change_password", "INTEGER DEFAULT 0")
 
         conn.commit()
         conn.close()
@@ -144,9 +180,10 @@ def is_supabase_available() -> bool:
     global _supabase_available, _supabase_last_check
 
     now = time.monotonic()
-
-    # Use cached result if within recheck interval
-    if _supabase_available is not None and (now - _supabase_last_check) < _SUPABASE_RECHECK_INTERVAL:
+    if (
+        _supabase_available is not None
+        and (now - _supabase_last_check) < _SUPABASE_RECHECK_INTERVAL
+    ):
         return _supabase_available
 
     settings = get_settings()
@@ -154,8 +191,6 @@ def is_supabase_available() -> bool:
         _supabase_available = False
         _supabase_last_check = now
         return False
-    import urllib.parse
-    import socket
 
     try:
         parsed_url = urllib.parse.urlparse(settings.SUPABASE_URL)
@@ -165,9 +200,7 @@ def is_supabase_available() -> bool:
             _supabase_last_check = now
             return False
 
-        # Quick TCP handshake check on port 443 with 1.5 second timeout.
-        # This is extremely fast (<50ms) and NEVER blocks uvicorn's event loop.
-        with socket.create_connection((host, 443), timeout=1.5) as sock:
+        with socket.create_connection((host, 443), timeout=1.5):
             pass
 
         _supabase_available = True
@@ -179,6 +212,8 @@ def is_supabase_available() -> bool:
         _supabase_last_check = now
         logger.warning("Supabase unavailable (%s) — using local SQLite fallback.", e)
         return False
+
+
 def get_supabase() -> Client:
     """Return a singleton Supabase client instance authenticated with the service role key."""
     global _supabase_client
@@ -196,7 +231,6 @@ def get_supabase() -> Client:
 def init_db():
     """Pre-initialize database tables and check Supabase connectivity at startup."""
     _init_local_db()
-    # Initial Supabase check — result is cached
     is_supabase_available()
 
 
@@ -207,27 +241,30 @@ def get_db_mode() -> str:
 
 # ── Consultations ────────────────────────────────────────────
 
+
 async def save_consultation(
-    session_id: str, patient_id: str, result: ConsultationResult
+    session_id: str,
+    patient_id: str,
+    result: ConsultationResult,
+    org_id: str = DEFAULT_ORG_ID,
 ) -> dict | None:
     """
-    Save a complete consultation result to the 'consultations' table.
-    Auto-registers patient in patients table if they do not exist.
+    Save a complete consultation result scoped to org_id.
+    Auto-registers patient in patients table if they do not exist in the org.
     """
-    # Check if patient exists, if not, auto-register them
     try:
-        p_record = await get_patient(patient_id)
+        p_record = await get_patient(patient_id, org_id=org_id)
         if p_record is None:
-            logger.info("Patient %s not found in DB. Auto-registering...", patient_id)
+            logger.info("Patient %s not found in org %s. Auto-registering...", patient_id, org_id)
             new_p = PatientCreate(
                 patient_id=patient_id,
                 name=f"Patient {patient_id}",
                 age=35,
                 gender="Unknown",
                 contact="N/A",
-                notes="Auto-registered during clinical consultation."
+                notes="Auto-registered during clinical consultation.",
             )
-            await create_patient(new_p)
+            await create_patient(new_p, org_id=org_id)
     except Exception as pe:
         logger.error("Failed to auto-register patient %s: %s", patient_id, pe)
 
@@ -238,14 +275,15 @@ async def save_consultation(
         "speaker_segments": [seg.model_dump() for seg in result.speaker_segments],
         "fhir_bundle": result.fhir_bundle,
     }
+    now_iso = datetime.now(UTC).isoformat()
 
-    # Try Supabase first, fall back to SQLite
     if is_supabase_available():
         try:
             client = get_supabase()
             record = {
                 "session_id": session_id,
                 "patient_id": patient_id,
+                "org_id": org_id,
                 "subjective": result.soap.subjective,
                 "objective": result.soap.objective,
                 "assessment": result.soap.assessment,
@@ -254,48 +292,60 @@ async def save_consultation(
                 "redacted_transcript": result.redacted_transcript,
                 "confidence_score": result.confidence_score,
                 "fhir_payload": extended_data,
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": now_iso,
             }
             response = client.table("consultations").insert(record).execute()
-            logger.info("Saved consultation %s for patient %s in Supabase", session_id, patient_id)
+            logger.info(
+                "Saved consultation %s for patient %s in Supabase (org=%s)",
+                session_id,
+                patient_id,
+                org_id,
+            )
             return response.data[0] if response.data else None
         except Exception as e:
-            logger.error("Supabase save failed for consultation %s: %s. Falling back to SQLite.", session_id, e)
+            logger.error(
+                "Supabase save failed for consultation %s: %s. Falling back to SQLite.",
+                session_id,
+                e,
+            )
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         c = conn.cursor()
-        c.execute("""
+        c.execute(
+            """
         INSERT INTO consultations (
-            session_id, patient_id, subjective, objective, assessment, plan,
+            session_id, patient_id, org_id, subjective, objective, assessment, plan,
             raw_transcript, redacted_transcript, confidence_score, fhir_payload, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (
-            session_id,
-            patient_id,
-            result.soap.subjective,
-            result.soap.objective,
-            result.soap.assessment,
-            result.soap.plan,
-            result.raw_transcript,
-            result.redacted_transcript,
-            result.confidence_score,
-            json.dumps(extended_data),
-            datetime.now(timezone.utc).isoformat()
-        ))
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+            (
+                session_id,
+                patient_id,
+                org_id,
+                result.soap.subjective,
+                result.soap.objective,
+                result.soap.assessment,
+                result.soap.plan,
+                result.raw_transcript,
+                result.redacted_transcript,
+                result.confidence_score,
+                json.dumps(extended_data),
+                now_iso,
+            ),
+        )
         conn.commit()
         conn.close()
-        logger.info("Saved consultation %s locally (SQLite)", session_id)
-        return {"session_id": session_id}
+        logger.info("Saved consultation %s locally (SQLite, org=%s)", session_id, org_id)
+        return {"session_id": session_id, "org_id": org_id}
     except Exception as e:
         logger.error("Failed to save consultation locally: %s", e)
         return None
 
 
-async def get_consultation(session_id: str) -> dict | None:
-    """Fetch a single consultation by session_id."""
+async def get_consultation(session_id: str, org_id: str = DEFAULT_ORG_ID) -> dict | None:
+    """Fetch a single consultation by session_id scoped to org_id."""
     if is_supabase_available():
         try:
             client = get_supabase()
@@ -303,36 +353,27 @@ async def get_consultation(session_id: str) -> dict | None:
                 client.table("consultations")
                 .select("*")
                 .eq("session_id", session_id)
+                .eq("org_id", org_id)
                 .limit(1)
                 .execute()
             )
             if response.data:
                 return _normalize_row(response.data[0])
-
-            # Fallback: search inside fhir_payload for older records
-            response = (
-                client.table("consultations")
-                .select("*")
-                .limit(50)
-                .order("created_at", desc=True)
-                .execute()
-            )
-            if response.data:
-                for row in response.data:
-                    payload = row.get("fhir_payload") or {}
-                    if isinstance(payload, dict) and payload.get("session_id") == session_id:
-                        return _normalize_row(row)
             return None
         except Exception as e:
-            logger.error("Supabase fetch failed for consultation %s: %s. Trying SQLite.", session_id, e)
+            logger.error(
+                "Supabase fetch failed for consultation %s: %s. Trying SQLite.", session_id, e
+            )
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         conn.row_factory = sqlite3.Row
         c = conn.cursor()
-        c.execute("SELECT * FROM consultations WHERE session_id = ?", (session_id,))
+        c.execute(
+            "SELECT * FROM consultations WHERE session_id = ? AND org_id = ?",
+            (session_id, org_id),
+        )
         row = c.fetchone()
         conn.close()
         if row:
@@ -348,14 +389,15 @@ async def get_consultation(session_id: str) -> dict | None:
         return None
 
 
-async def get_recent_consultations(limit: int = 10) -> list[dict]:
-    """Fetch the most recent consultations across all patients."""
+async def get_recent_consultations(limit: int = 10, org_id: str = DEFAULT_ORG_ID) -> list[dict]:
+    """Fetch the most recent consultations scoped to org_id."""
     if is_supabase_available():
         try:
             client = get_supabase()
             response = (
                 client.table("consultations")
                 .select("*")
+                .eq("org_id", org_id)
                 .order("created_at", desc=True)
                 .limit(limit)
                 .execute()
@@ -366,13 +408,15 @@ async def get_recent_consultations(limit: int = 10) -> list[dict]:
         except Exception as e:
             logger.error("Supabase recent consultations failed: %s. Trying SQLite.", e)
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         conn.row_factory = sqlite3.Row
         c = conn.cursor()
-        c.execute("SELECT * FROM consultations ORDER BY created_at DESC LIMIT ?", (limit,))
+        c.execute(
+            "SELECT * FROM consultations WHERE org_id = ? ORDER BY created_at DESC LIMIT ?",
+            (org_id, limit),
+        )
         rows = c.fetchall()
         conn.close()
         results = []
@@ -411,6 +455,7 @@ def _normalize_row(row: dict) -> dict:
     return {
         "session_id": row.get("session_id") or payload.get("session_id") or str(row.get("id", "")),
         "patient_id": row.get("patient_id", ""),
+        "org_id": row.get("org_id", DEFAULT_ORG_ID),
         "soap_subjective": row.get("subjective", ""),
         "soap_objective": row.get("objective", ""),
         "soap_assessment": row.get("assessment", ""),
@@ -426,8 +471,8 @@ def _normalize_row(row: dict) -> dict:
     }
 
 
-async def get_patient_history(patient_id: str) -> list[dict]:
-    """Fetch all consultations for a patient, ordered by created_at descending."""
+async def get_patient_history(patient_id: str, org_id: str = DEFAULT_ORG_ID) -> list[dict]:
+    """Fetch all consultations for a patient within org_id, ordered by created_at descending."""
     if is_supabase_available():
         try:
             client = get_supabase()
@@ -435,6 +480,7 @@ async def get_patient_history(patient_id: str) -> list[dict]:
                 client.table("consultations")
                 .select("*")
                 .eq("patient_id", patient_id)
+                .eq("org_id", org_id)
                 .order("created_at", desc=True)
                 .execute()
             )
@@ -444,13 +490,15 @@ async def get_patient_history(patient_id: str) -> list[dict]:
         except Exception as e:
             logger.error("Supabase history failed for %s: %s. Trying SQLite.", patient_id, e)
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         conn.row_factory = sqlite3.Row
         c = conn.cursor()
-        c.execute("SELECT * FROM consultations WHERE patient_id = ? ORDER BY created_at DESC", (patient_id,))
+        c.execute(
+            "SELECT * FROM consultations WHERE patient_id = ? AND org_id = ? ORDER BY created_at DESC",
+            (patient_id, org_id),
+        )
         rows = c.fetchall()
         conn.close()
         results = []
@@ -469,54 +517,72 @@ async def get_patient_history(patient_id: str) -> list[dict]:
 
 # ── Patients ─────────────────────────────────────────────────
 
-async def create_patient(patient: PatientCreate) -> dict | None:
-    """Create a patient record in the patients table."""
+
+async def create_patient(patient: PatientCreate, org_id: str = DEFAULT_ORG_ID) -> dict | None:
+    """Create or update a patient record scoped to org_id."""
+    now_iso = datetime.now(UTC).isoformat()
     if is_supabase_available():
         try:
             client = get_supabase()
             record = {
                 "patient_id": patient.patient_id,
+                "org_id": org_id,
                 "name": patient.name,
                 "age": patient.age,
                 "gender": patient.gender,
                 "contact": patient.contact,
                 "notes": patient.notes,
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": now_iso,
             }
             response = client.table("patients").insert(record).execute()
-            logger.info("Created patient %s in Supabase", patient.patient_id)
+            logger.info("Created patient %s in Supabase (org=%s)", patient.patient_id, org_id)
             return response.data[0] if response.data else None
         except Exception as e:
-            logger.error("Supabase patient create failed for %s: %s. Falling back to SQLite.", patient.patient_id, e)
+            logger.error(
+                "Supabase patient create failed for %s: %s. Falling back to SQLite.",
+                patient.patient_id,
+                e,
+            )
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         c = conn.cursor()
-        c.execute("""
-        INSERT OR REPLACE INTO patients (patient_id, name, age, gender, contact, notes, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            patient.patient_id,
-            patient.name,
-            patient.age,
-            patient.gender,
-            patient.contact,
-            patient.notes,
-            datetime.now(timezone.utc).isoformat()
-        ))
+        c.execute(
+            """
+        INSERT INTO patients (patient_id, org_id, name, age, gender, contact, notes, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(org_id, patient_id) DO UPDATE SET
+            name = excluded.name,
+            age = excluded.age,
+            gender = excluded.gender,
+            contact = excluded.contact,
+            notes = excluded.notes
+        """,
+            (
+                patient.patient_id,
+                org_id,
+                patient.name,
+                patient.age,
+                patient.gender,
+                patient.contact,
+                patient.notes,
+                now_iso,
+            ),
+        )
         conn.commit()
         conn.close()
-        logger.info("Created/Updated patient %s locally (SQLite)", patient.patient_id)
-        return {"patient_id": patient.patient_id, "name": patient.name}
+        logger.info(
+            "Created/Updated patient %s locally (SQLite, org=%s)", patient.patient_id, org_id
+        )
+        return {"patient_id": patient.patient_id, "name": patient.name, "org_id": org_id}
     except Exception as e:
         logger.error("Failed to save patient locally: %s", e)
         return None
 
 
-async def get_patient(patient_id: str) -> dict | None:
-    """Fetch a single patient by patient_id."""
+async def get_patient(patient_id: str, org_id: str = DEFAULT_ORG_ID) -> dict | None:
+    """Fetch a single patient by patient_id scoped to org_id."""
     if is_supabase_available():
         try:
             client = get_supabase()
@@ -524,6 +590,7 @@ async def get_patient(patient_id: str) -> dict | None:
                 client.table("patients")
                 .select("*")
                 .eq("patient_id", patient_id)
+                .eq("org_id", org_id)
                 .limit(1)
                 .execute()
             )
@@ -533,13 +600,15 @@ async def get_patient(patient_id: str) -> dict | None:
         except Exception as e:
             logger.error("Supabase patient fetch failed for %s: %s. Trying SQLite.", patient_id, e)
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         conn.row_factory = sqlite3.Row
         c = conn.cursor()
-        c.execute("SELECT * FROM patients WHERE patient_id = ?", (patient_id,))
+        c.execute(
+            "SELECT * FROM patients WHERE patient_id = ? AND org_id = ?",
+            (patient_id, org_id),
+        )
         row = c.fetchone()
         conn.close()
         return dict(row) if row else None
@@ -548,16 +617,16 @@ async def get_patient(patient_id: str) -> dict | None:
         return None
 
 
-async def list_patients(search: str = "", limit: int = 50) -> list[dict]:
-    """List patients with optional search filtering."""
+async def list_patients(
+    search: str = "", limit: int = 50, org_id: str = DEFAULT_ORG_ID
+) -> list[dict]:
+    """List patients within org_id with optional search filtering."""
     if is_supabase_available():
         try:
             client = get_supabase()
-            query = client.table("patients").select("*")
+            query = client.table("patients").select("*").eq("org_id", org_id)
             if search:
-                query = query.or_(
-                    f"name.ilike.%{search}%,patient_id.ilike.%{search}%"
-                )
+                query = query.or_(f"name.ilike.%{search}%,patient_id.ilike.%{search}%")
             response = query.limit(limit).order("created_at", desc=True).execute()
             if response.data is not None:
                 return response.data
@@ -565,20 +634,25 @@ async def list_patients(search: str = "", limit: int = 50) -> list[dict]:
         except Exception as e:
             logger.error("Supabase list patients failed: %s. Trying SQLite.", e)
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         conn.row_factory = sqlite3.Row
         c = conn.cursor()
         if search:
-            c.execute("""
-            SELECT * FROM patients 
-            WHERE name LIKE ? OR patient_id LIKE ? 
+            c.execute(
+                """
+            SELECT * FROM patients
+            WHERE org_id = ? AND (name LIKE ? OR patient_id LIKE ?)
             ORDER BY created_at DESC LIMIT ?
-            """, (f"%{search}%", f"%{search}%", limit))
+            """,
+                (org_id, f"%{search}%", f"%{search}%", limit),
+            )
         else:
-            c.execute("SELECT * FROM patients ORDER BY created_at DESC LIMIT ?", (limit,))
+            c.execute(
+                "SELECT * FROM patients WHERE org_id = ? ORDER BY created_at DESC LIMIT ?",
+                (org_id, limit),
+            )
         rows = c.fetchall()
         conn.close()
         return [dict(r) for r in rows]
@@ -587,22 +661,23 @@ async def list_patients(search: str = "", limit: int = 50) -> list[dict]:
         return []
 
 
-async def get_patient_count() -> int:
-    """Get total number of unique patients."""
+async def get_patient_count(org_id: str = DEFAULT_ORG_ID) -> int:
+    """Get total number of unique patients in org_id."""
     if is_supabase_available():
         try:
             client = get_supabase()
-            response = client.table("patients").select("id", count="exact").execute()
+            response = (
+                client.table("patients").select("id", count="exact").eq("org_id", org_id).execute()
+            )
             return response.count or 0
         except Exception:
             pass
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         c = conn.cursor()
-        c.execute("SELECT COUNT(*) FROM patients")
+        c.execute("SELECT COUNT(*) FROM patients WHERE org_id = ?", (org_id,))
         cnt = c.fetchone()[0]
         conn.close()
         return cnt
@@ -612,44 +687,54 @@ async def get_patient_count() -> int:
 
 # ── Audio Recordings ─────────────────────────────────────────
 
+
 async def save_audio_metadata(
-    session_id: str, patient_id: str, file_url: str, duration_seconds: float
+    session_id: str,
+    patient_id: str,
+    file_url: str,
+    duration_seconds: float,
+    org_id: str = DEFAULT_ORG_ID,
 ) -> dict | None:
-    """Save audio recording metadata."""
+    """Save audio recording metadata scoped to org_id."""
+    now_iso = datetime.now(UTC).isoformat()
     if is_supabase_available():
         try:
             client = get_supabase()
             record = {
                 "session_id": session_id,
                 "patient_id": patient_id,
+                "org_id": org_id,
                 "file_url": file_url,
                 "duration_seconds": duration_seconds,
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": now_iso,
             }
             response = client.table("audio_recordings").insert(record).execute()
             return response.data[0] if response.data else None
         except Exception as e:
             logger.error("Supabase audio metadata save failed: %s. Falling back to SQLite.", e)
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         c = conn.cursor()
-        c.execute("""
-        INSERT INTO audio_recordings (session_id, patient_id, file_url, duration_seconds, created_at)
-        VALUES (?, ?, ?, ?, ?)
-        """, (session_id, patient_id, file_url, duration_seconds, datetime.now(timezone.utc).isoformat()))
+        c.execute(
+            """
+        INSERT INTO audio_recordings (session_id, patient_id, org_id, file_url, duration_seconds, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+            (session_id, patient_id, org_id, file_url, duration_seconds, now_iso),
+        )
         conn.commit()
         conn.close()
         logger.info("Saved audio recording locally (SQLite)")
-        return {"session_id": session_id}
+        return {"session_id": session_id, "org_id": org_id}
     except Exception as e:
         logger.error("Failed to save audio recording metadata locally: %s", e)
         return None
 
 
 # ── Audit Log ────────────────────────────────────────────────
+
 
 async def log_audit(
     username: str,
@@ -660,6 +745,7 @@ async def log_audit(
     details: dict | None = None,
 ) -> None:
     """Record an audit log entry for compliance tracking."""
+    now_iso = datetime.now(UTC).isoformat()
     if is_supabase_available():
         try:
             client = get_supabase()
@@ -670,40 +756,52 @@ async def log_audit(
                 "resource_id": resource_id,
                 "ip_address": ip_address,
                 "details": details or {},
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": now_iso,
             }
             client.table("audit_log").insert(record).execute()
             return
         except Exception as e:
             logger.error("Supabase audit log failed: %s. Falling back to SQLite.", e)
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         c = conn.cursor()
-        c.execute("""
+        c.execute(
+            """
         INSERT INTO audit_log (username, action, resource_type, resource_id, ip_address, details, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (
-            username,
-            action,
-            resource_type,
-            resource_id,
-            ip_address,
-            json.dumps(details or {}),
-            datetime.now(timezone.utc).isoformat()
-        ))
+        """,
+            (
+                username,
+                action,
+                resource_type,
+                resource_id,
+                ip_address,
+                json.dumps(details or {}),
+                now_iso,
+            ),
+        )
         conn.commit()
         conn.close()
     except Exception as e:
         logger.error("Failed to save local audit log: %s", e)
 
 
-# ── Users ────────────────────────────────────────────────────
+# ── Users & Refresh Tokens ───────────────────────────────────
+
+
+def _normalize_user(row: dict) -> dict:
+    return {
+        **row,
+        "org_id": str(row.get("org_id") or DEFAULT_ORG_ID),
+        "must_change_password": bool(row.get("must_change_password", False)),
+        "is_active": bool(row.get("is_active", True)),
+    }
+
 
 async def get_user_by_username(username: str) -> dict | None:
-    """Fetch a user by username."""
+    """Fetch an active user by username."""
     if is_supabase_available():
         try:
             client = get_supabase()
@@ -716,11 +814,11 @@ async def get_user_by_username(username: str) -> dict | None:
                 .execute()
             )
             if response.data:
-                return response.data[0]
+                return _normalize_user(response.data[0])
+            return None
         except Exception as e:
             logger.error("Supabase user fetch failed for %s: %s. Trying SQLite.", username, e)
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
@@ -730,30 +828,60 @@ async def get_user_by_username(username: str) -> dict | None:
         row = c.fetchone()
         conn.close()
         if row:
-            return dict(row)
+            return _normalize_user(dict(row))
     except Exception as e:
         logger.error("Failed to get local user: %s", e)
 
-    # Hardcoded admin fallback — always works
-    settings = get_settings()
-    if username == settings.ADMIN_USERNAME:
-        import hashlib
-        admin_pwd_hash = hashlib.sha256(settings.ADMIN_PASSWORD.encode()).hexdigest()
-        return {
-            "username": settings.ADMIN_USERNAME,
-            "password_hash": admin_pwd_hash,
-            "full_name": "Administrator",
-            "role": "admin",
-            "expertise": "General Administration",
-            "credentials": "ADMIN-001"
-        }
+    return None
+
+
+async def get_user_by_id(user_id: int | str) -> dict | None:
+    """Fetch an active user by numeric primary key id."""
+    if is_supabase_available():
+        try:
+            client = get_supabase()
+            response = (
+                client.table("users")
+                .select("*")
+                .eq("id", user_id)
+                .eq("is_active", True)
+                .limit(1)
+                .execute()
+            )
+            if response.data:
+                return _normalize_user(response.data[0])
+            return None
+        except Exception as e:
+            logger.error("Supabase user fetch failed for id=%s: %s. Trying SQLite.", user_id, e)
+
+    try:
+        _init_local_db()
+        conn = sqlite3.connect(DB_FILE)
+        conn.row_factory = sqlite3.Row
+        c = conn.cursor()
+        c.execute("SELECT * FROM users WHERE id = ? AND is_active = 1", (user_id,))
+        row = c.fetchone()
+        conn.close()
+        if row:
+            return _normalize_user(dict(row))
+    except Exception as e:
+        logger.error("Failed to get local user by id: %s", e)
+
     return None
 
 
 async def create_user(
-    username: str, password_hash: str, full_name: str = "", role: str = "doctor", expertise: str = "", credentials: str = ""
+    username: str,
+    password_hash: str,
+    full_name: str = "",
+    role: str = "doctor",
+    expertise: str = "",
+    credentials: str = "",
+    org_id: str = DEFAULT_ORG_ID,
+    must_change_password: bool = False,
 ) -> dict | None:
     """Create a new user record."""
+    now_iso = datetime.now(UTC).isoformat()
     if is_supabase_available():
         try:
             client = get_supabase()
@@ -764,27 +892,57 @@ async def create_user(
                 "role": role,
                 "expertise": expertise,
                 "credentials": credentials,
+                "org_id": org_id,
+                "must_change_password": must_change_password,
                 "is_active": True,
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": now_iso,
             }
             response = client.table("users").insert(record).execute()
-            return response.data[0] if response.data else None
+            return _normalize_user(response.data[0]) if response.data else None
         except Exception as e:
-            logger.error("Supabase user create failed for %s: %s. Falling back to SQLite.", username, e)
+            logger.error(
+                "Supabase user create failed for %s: %s. Falling back to SQLite.", username, e
+            )
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         c = conn.cursor()
-        c.execute("""
-        INSERT INTO users (username, password_hash, full_name, role, expertise, credentials, is_active, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-        """, (username, password_hash, full_name, role, expertise, credentials, datetime.now(timezone.utc).isoformat()))
+        c.execute(
+            """
+        INSERT INTO users (
+            username, password_hash, full_name, role, expertise, credentials,
+            org_id, must_change_password, is_active, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+        """,
+            (
+                username,
+                password_hash,
+                full_name,
+                role,
+                expertise,
+                credentials,
+                org_id,
+                1 if must_change_password else 0,
+                now_iso,
+            ),
+        )
+        user_id = c.lastrowid
         conn.commit()
         conn.close()
         logger.info("Created local user %s (SQLite)", username)
-        return {"username": username, "full_name": full_name}
+        return {
+            "id": user_id,
+            "username": username,
+            "full_name": full_name,
+            "role": role,
+            "expertise": expertise,
+            "credentials": credentials,
+            "org_id": org_id,
+            "must_change_password": must_change_password,
+            "is_active": True,
+        }
     except Exception as e:
         logger.error("Failed to create local user: %s", e)
         return None
@@ -792,62 +950,247 @@ async def create_user(
 
 async def update_user_last_login(username: str) -> None:
     """Update the last_login timestamp for a user."""
+    now_iso = datetime.now(UTC).isoformat()
     if is_supabase_available():
         try:
             client = get_supabase()
-            client.table("users").update(
-                {"last_login": datetime.now(timezone.utc).isoformat()}
-            ).eq("username", username).execute()
+            client.table("users").update({"last_login": now_iso}).eq("username", username).execute()
             return
         except Exception as e:
-            logger.error("Supabase last_login update failed for %s: %s", username, e)
+            logger.error("Supabase last_login update failed: %s", e)
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         c = conn.cursor()
-        c.execute("UPDATE users SET last_login = ? WHERE username = ?", (datetime.now(timezone.utc).isoformat(), username))
+        c.execute("UPDATE users SET last_login = ? WHERE username = ?", (now_iso, username))
         conn.commit()
         conn.close()
     except Exception as e:
         logger.error("Failed to update last login locally: %s", e)
 
 
+async def update_user_password(
+    username: str,
+    password_hash: str,
+    must_change_password: bool = False,
+) -> bool:
+    """Update a user's password hash and must_change_password flag."""
+    if is_supabase_available():
+        try:
+            client = get_supabase()
+            resp = (
+                client.table("users")
+                .update(
+                    {
+                        "password_hash": password_hash,
+                        "must_change_password": must_change_password,
+                    }
+                )
+                .eq("username", username)
+                .execute()
+            )
+            return bool(resp.data)
+        except Exception as e:
+            logger.error("Supabase password update failed for %s: %s", username, e)
+
+    try:
+        _init_local_db()
+        conn = sqlite3.connect(DB_FILE)
+        c = conn.cursor()
+        c.execute(
+            "UPDATE users SET password_hash = ?, must_change_password = ? WHERE username = ?",
+            (password_hash, 1 if must_change_password else 0, username),
+        )
+        updated = c.rowcount
+        conn.commit()
+        conn.close()
+        return updated > 0
+    except Exception as e:
+        logger.error("Failed to update local user password: %s", e)
+        return False
+
+
+async def create_refresh_token(
+    user_id: int | str,
+    token_hash: str,
+    expires_at: str,
+    user_agent: str = "",
+) -> dict | None:
+    """Persist a hashed refresh token for rotation and revocation."""
+    now_iso = datetime.now(UTC).isoformat()
+    if is_supabase_available():
+        try:
+            client = get_supabase()
+            record = {
+                "user_id": user_id,
+                "token_hash": token_hash,
+                "expires_at": expires_at,
+                "user_agent": user_agent[:512],
+                "created_at": now_iso,
+            }
+            resp = client.table("refresh_tokens").insert(record).execute()
+            return resp.data[0] if resp.data else None
+        except Exception as e:
+            logger.error("Supabase refresh token insert failed: %s. Falling back to SQLite.", e)
+
+    try:
+        _init_local_db()
+        conn = sqlite3.connect(DB_FILE)
+        c = conn.cursor()
+        c.execute(
+            """
+        INSERT INTO refresh_tokens (user_id, token_hash, expires_at, user_agent, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        """,
+            (user_id, token_hash, expires_at, user_agent[:512], now_iso),
+        )
+        tok_id = c.lastrowid
+        conn.commit()
+        conn.close()
+        return {"id": tok_id, "user_id": user_id, "token_hash": token_hash}
+    except Exception as e:
+        logger.error("Failed to persist refresh token locally: %s", e)
+        return None
+
+
+async def get_refresh_token(token_hash: str) -> dict | None:
+    """Look up a refresh token record by its SHA-256 hash."""
+    if is_supabase_available():
+        try:
+            client = get_supabase()
+            resp = (
+                client.table("refresh_tokens")
+                .select("*")
+                .eq("token_hash", token_hash)
+                .limit(1)
+                .execute()
+            )
+            return resp.data[0] if resp.data else None
+        except Exception as e:
+            logger.error("Supabase refresh token lookup failed: %s. Trying SQLite.", e)
+
+    try:
+        _init_local_db()
+        conn = sqlite3.connect(DB_FILE)
+        conn.row_factory = sqlite3.Row
+        c = conn.cursor()
+        c.execute("SELECT * FROM refresh_tokens WHERE token_hash = ?", (token_hash,))
+        row = c.fetchone()
+        conn.close()
+        return dict(row) if row else None
+    except Exception as e:
+        logger.error("Failed to look up local refresh token: %s", e)
+        return None
+
+
+async def revoke_refresh_token(token_hash: str) -> bool:
+    """Mark a refresh token as revoked."""
+    now_iso = datetime.now(UTC).isoformat()
+    if is_supabase_available():
+        try:
+            client = get_supabase()
+            resp = (
+                client.table("refresh_tokens")
+                .update({"revoked_at": now_iso})
+                .eq("token_hash", token_hash)
+                .is_("revoked_at", "null")
+                .execute()
+            )
+            return bool(resp.data)
+        except Exception as e:
+            logger.error("Supabase refresh token revoke failed: %s", e)
+
+    try:
+        _init_local_db()
+        conn = sqlite3.connect(DB_FILE)
+        c = conn.cursor()
+        c.execute(
+            "UPDATE refresh_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
+            (now_iso, token_hash),
+        )
+        updated = c.rowcount
+        conn.commit()
+        conn.close()
+        return updated > 0
+    except Exception as e:
+        logger.error("Failed to revoke local refresh token: %s", e)
+        return False
+
+
+async def revoke_all_user_refresh_tokens(user_id: int | str) -> None:
+    """Revoke all active refresh tokens belonging to a user."""
+    now_iso = datetime.now(UTC).isoformat()
+    if is_supabase_available():
+        try:
+            client = get_supabase()
+            client.table("refresh_tokens").update({"revoked_at": now_iso}).eq(
+                "user_id", user_id
+            ).is_("revoked_at", "null").execute()
+            return
+        except Exception as e:
+            logger.error("Supabase revoke all refresh tokens failed: %s", e)
+
+    try:
+        _init_local_db()
+        conn = sqlite3.connect(DB_FILE)
+        c = conn.cursor()
+        c.execute(
+            "UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL",
+            (now_iso, user_id),
+        )
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logger.error("Failed to revoke local user refresh tokens: %s", e)
+
+
 # ── FHIR Transmissions ──────────────────────────────────────
 
+
 async def save_fhir_transmission(
-    session_id: str, patient_id: str, bundle: dict
+    session_id: str,
+    patient_id: str,
+    bundle: dict,
+    org_id: str = DEFAULT_ORG_ID,
 ) -> dict | None:
-    """Save a FHIR transmission record."""
+    """Save a FHIR transmission record scoped to org_id."""
+    now_iso = datetime.now(UTC).isoformat()
     if is_supabase_available():
         try:
             client = get_supabase()
             record = {
                 "session_id": session_id,
                 "patient_id": patient_id,
+                "org_id": org_id,
                 "bundle": bundle,
                 "status": "transmitted",
-                "transmitted_at": datetime.now(timezone.utc).isoformat(),
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "transmitted_at": now_iso,
+                "created_at": now_iso,
             }
             response = client.table("fhir_transmissions").insert(record).execute()
             return response.data[0] if response.data else None
         except Exception as e:
-            logger.error("Supabase FHIR save failed for %s: %s. Falling back to SQLite.", session_id, e)
+            logger.error(
+                "Supabase FHIR save failed for %s: %s. Falling back to SQLite.",
+                session_id,
+                e,
+            )
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         c = conn.cursor()
-        c.execute("""
-        INSERT INTO fhir_transmissions (session_id, patient_id, bundle, status, transmitted_at, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """, (session_id, patient_id, json.dumps(bundle), "transmitted", datetime.now(timezone.utc).isoformat(), datetime.now(timezone.utc).isoformat()))
+        c.execute(
+            """
+        INSERT INTO fhir_transmissions (session_id, patient_id, org_id, bundle, status, transmitted_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+            (session_id, patient_id, org_id, json.dumps(bundle), "transmitted", now_iso, now_iso),
+        )
         conn.commit()
         conn.close()
-        return {"session_id": session_id}
+        return {"session_id": session_id, "org_id": org_id}
     except Exception as e:
         logger.error("Failed to save local FHIR transmission: %s", e)
         return None
@@ -855,32 +1198,31 @@ async def save_fhir_transmission(
 
 # ── Dashboard Stats ──────────────────────────────────────────
 
-async def get_dashboard_stats() -> dict:
-    """Aggregate statistics for the dashboard."""
+
+async def get_dashboard_stats(org_id: str = DEFAULT_ORG_ID) -> dict:
+    """Aggregate statistics for the dashboard scoped to org_id."""
+    today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
     if is_supabase_available():
         try:
             client = get_supabase()
-
-            # Patient count
-            p_resp = client.table("patients").select("id", count="exact").execute()
+            p_resp = (
+                client.table("patients").select("id", count="exact").eq("org_id", org_id).execute()
+            )
             patient_count = p_resp.count or 0
 
-            # Today's consultations
-            today_start = datetime.now(timezone.utc).replace(
-                hour=0, minute=0, second=0, microsecond=0
-            ).isoformat()
             c_resp = (
                 client.table("consultations")
                 .select("id", count="exact")
+                .eq("org_id", org_id)
                 .gte("created_at", today_start)
                 .execute()
             )
             today_sessions = c_resp.count or 0
 
-            # Average confidence (from recent 50)
             conf_resp = (
                 client.table("consultations")
                 .select("confidence_score")
+                .eq("org_id", org_id)
                 .order("created_at", desc=True)
                 .limit(50)
                 .execute()
@@ -900,20 +1242,24 @@ async def get_dashboard_stats() -> dict:
         except Exception as e:
             logger.error("Supabase dashboard stats failed: %s. Trying SQLite.", e)
 
-    # SQLite fallback
     try:
         _init_local_db()
         conn = sqlite3.connect(DB_FILE)
         c = conn.cursor()
 
-        c.execute("SELECT COUNT(*) FROM patients")
+        c.execute("SELECT COUNT(*) FROM patients WHERE org_id = ?", (org_id,))
         p_cnt = c.fetchone()[0]
 
-        today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
-        c.execute("SELECT COUNT(*) FROM consultations WHERE created_at >= ?", (today_start,))
+        c.execute(
+            "SELECT COUNT(*) FROM consultations WHERE org_id = ? AND created_at >= ?",
+            (org_id, today_start),
+        )
         c_cnt = c.fetchone()[0]
 
-        c.execute("SELECT confidence_score FROM consultations ORDER BY created_at DESC LIMIT 50")
+        c.execute(
+            "SELECT confidence_score FROM consultations WHERE org_id = ? ORDER BY created_at DESC LIMIT 50",
+            (org_id,),
+        )
         rows = c.fetchall()
         conn.close()
 
@@ -923,21 +1269,21 @@ async def get_dashboard_stats() -> dict:
         return {
             "patient_count": p_cnt,
             "today_sessions": c_cnt,
-            "avg_confidence": avg_conf
+            "avg_confidence": avg_conf,
         }
     except Exception as e:
         logger.error("Failed to fetch dashboard stats locally: %s", e)
         return {
             "patient_count": 0,
             "today_sessions": 0,
-            "avg_confidence": 0
+            "avg_confidence": 0,
         }
 
 
 async def sync_sqlite_to_supabase() -> None:
     """
     Scan local SQLite database and synchronize any records missing in Supabase.
-    Automatically self-heals database splits after offline operations.
+    Removed in Phase 3 along with SQLite fallback.
     """
     if not is_supabase_available():
         logger.info("Supabase is offline — skipping local sync.")
@@ -951,132 +1297,84 @@ async def sync_sqlite_to_supabase() -> None:
 
         client = get_supabase()
 
-        # 1. Sync Users
         c.execute("SELECT * FROM users")
-        local_users = [dict(r) for r in c.fetchall()]
-        for u in local_users:
+        for u in [dict(r) for r in c.fetchall()]:
             try:
                 resp = client.table("users").select("id").eq("username", u["username"]).execute()
                 if not resp.data:
-                    logger.info("Syncing user '%s' to Supabase...", u["username"])
-                    record = {
-                        "username": u["username"],
-                        "password_hash": u["password_hash"],
-                        "full_name": u["full_name"],
-                        "role": u["role"],
-                        "expertise": u["expertise"],
-                        "credentials": u["credentials"],
-                        "is_active": bool(u["is_active"]),
-                        "created_at": u["created_at"],
-                        "last_login": u["last_login"]
-                    }
-                    client.table("users").insert(record).execute()
+                    client.table("users").insert(
+                        {
+                            "username": u["username"],
+                            "password_hash": u["password_hash"],
+                            "full_name": u["full_name"],
+                            "role": u["role"],
+                            "expertise": u["expertise"],
+                            "credentials": u["credentials"],
+                            "org_id": u.get("org_id") or DEFAULT_ORG_ID,
+                            "must_change_password": bool(u.get("must_change_password", 0)),
+                            "is_active": bool(u["is_active"]),
+                            "created_at": u["created_at"],
+                            "last_login": u["last_login"],
+                        }
+                    ).execute()
             except Exception as ex:
                 logger.error("Failed to sync user %s: %s", u["username"], ex)
 
-        # 2. Sync Patients
         c.execute("SELECT * FROM patients")
-        local_patients = [dict(r) for r in c.fetchall()]
-        for p in local_patients:
+        for p in [dict(r) for r in c.fetchall()]:
             try:
-                resp = client.table("patients").select("id").eq("patient_id", p["patient_id"]).execute()
+                resp = (
+                    client.table("patients")
+                    .select("id")
+                    .eq("patient_id", p["patient_id"])
+                    .execute()
+                )
                 if not resp.data:
-                    logger.info("Syncing patient '%s' to Supabase...", p["patient_id"])
-                    record = {
-                        "patient_id": p["patient_id"],
-                        "name": p["name"],
-                        "age": p["age"],
-                        "gender": p["gender"],
-                        "contact": p["contact"],
-                        "notes": p["notes"],
-                        "created_at": p["created_at"]
-                    }
-                    client.table("patients").insert(record).execute()
+                    client.table("patients").insert(
+                        {
+                            "patient_id": p["patient_id"],
+                            "org_id": p.get("org_id") or DEFAULT_ORG_ID,
+                            "name": p["name"],
+                            "age": p["age"],
+                            "gender": p["gender"],
+                            "contact": p["contact"],
+                            "notes": p["notes"],
+                            "created_at": p["created_at"],
+                        }
+                    ).execute()
             except Exception as ex:
                 logger.error("Failed to sync patient %s: %s", p["patient_id"], ex)
 
-        # 3. Sync Consultations
         c.execute("SELECT * FROM consultations")
-        local_consultations = [dict(r) for r in c.fetchall()]
-        for con in local_consultations:
+        for con in [dict(r) for r in c.fetchall()]:
             try:
-                resp = client.table("consultations").select("id").eq("session_id", con["session_id"]).execute()
+                resp = (
+                    client.table("consultations")
+                    .select("id")
+                    .eq("session_id", con["session_id"])
+                    .execute()
+                )
                 if not resp.data:
-                    logger.info("Syncing consultation session '%s' to Supabase...", con["session_id"])
-                    record = {
-                        "session_id": con["session_id"],
-                        "patient_id": con["patient_id"],
-                        "subjective": con["subjective"],
-                        "objective": con["objective"],
-                        "assessment": con["assessment"],
-                        "plan": con["plan"],
-                        "raw_transcript": con["raw_transcript"],
-                        "redacted_transcript": con["redacted_transcript"],
-                        "confidence_score": con["confidence_score"],
-                        "fhir_payload": json.loads(con["fhir_payload"]) if con["fhir_payload"] else {},
-                        "created_at": con["created_at"]
-                    }
-                    client.table("consultations").insert(record).execute()
+                    client.table("consultations").insert(
+                        {
+                            "session_id": con["session_id"],
+                            "patient_id": con["patient_id"],
+                            "org_id": con.get("org_id") or DEFAULT_ORG_ID,
+                            "subjective": con["subjective"],
+                            "objective": con["objective"],
+                            "assessment": con["assessment"],
+                            "plan": con["plan"],
+                            "raw_transcript": con["raw_transcript"],
+                            "redacted_transcript": con["redacted_transcript"],
+                            "confidence_score": con["confidence_score"],
+                            "fhir_payload": json.loads(con["fhir_payload"])
+                            if con["fhir_payload"]
+                            else {},
+                            "created_at": con["created_at"],
+                        }
+                    ).execute()
             except Exception as ex:
                 logger.error("Failed to sync consultation %s: %s", con["session_id"], ex)
-
-        # 4. Sync Audio Recordings
-        c.execute("SELECT * FROM audio_recordings")
-        local_audios = [dict(r) for r in c.fetchall()]
-        for au in local_audios:
-            try:
-                resp = client.table("audio_recordings").select("id").eq("session_id", au["session_id"]).execute()
-                if not resp.data:
-                    logger.info("Syncing audio recording metadata for session '%s' to Supabase...", au["session_id"])
-                    record = {
-                        "session_id": au["session_id"],
-                        "patient_id": au["patient_id"],
-                        "file_url": au["file_url"],
-                        "duration_seconds": au["duration_seconds"],
-                        "created_at": au["created_at"]
-                    }
-                    client.table("audio_recordings").insert(record).execute()
-            except Exception as ex:
-                logger.error("Failed to sync audio recording metadata for session %s: %s", au["session_id"], ex)
-
-        # 5. Sync Audit Logs
-        c.execute("SELECT * FROM audit_log")
-        local_audits = [dict(r) for r in c.fetchall()]
-        for al in local_audits:
-            try:
-                resp = client.table("audit_log").select("id").eq("username", al["username"]).eq("action", al["action"]).eq("created_at", al["created_at"]).execute()
-                if not resp.data:
-                    record = {
-                        "username": al["username"],
-                        "action": al["action"],
-                        "resource_type": al["resource_type"],
-                        "resource_id": al["resource_id"],
-                        "ip_address": al["ip_address"],
-                        "details": json.loads(al["details"]) if al["details"] else {},
-                        "created_at": al["created_at"]
-                    }
-                    client.table("audit_log").insert(record).execute()
-            except Exception as ex:
-                logger.error("Failed to sync audit log: %s", ex)
-
-        # 6. Sync FHIR Transmissions
-        c.execute("SELECT * FROM fhir_transmissions")
-        local_fhir = [dict(r) for r in c.fetchall()]
-        for fh in local_fhir:
-            try:
-                resp = client.table("fhir_transmissions").select("id").eq("session_id", fh["session_id"]).execute()
-                if not resp.data:
-                    record = {
-                        "session_id": fh["session_id"],
-                        "patient_id": fh["patient_id"],
-                        "bundle": json.loads(fh["bundle"]) if fh["bundle"] else {},
-                        "status": fh["status"],
-                        "transmitted_at": fh["transmitted_at"],
-                        "created_at": fh["created_at"]
-                    }
-                    client.table("fhir_transmissions").insert(record).execute()
-            except Exception as ex:
-                logger.error("Failed to sync FHIR transmission %s: %s", fh["session_id"], ex)
 
         conn.close()
         logger.info("Local SQLite to Supabase database sync complete.")
