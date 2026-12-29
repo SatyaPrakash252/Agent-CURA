@@ -22,6 +22,7 @@ def client(monkeypatch):
     monkeypatch.setenv("ADMIN_PASSWORD", "StrongTestAdminPassword!99")
     monkeypatch.setenv("CORS_ORIGINS", "http://localhost:3000")
     monkeypatch.setenv("RATE_LIMIT_REQUESTS", "1000")
+    monkeypatch.delenv("SIGNUP_INVITE_CODE", raising=False)
     from app.config import get_settings
 
     get_settings.cache_clear()

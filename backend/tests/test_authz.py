@@ -20,6 +20,8 @@ PUBLIC_ROUTES = {
     ("/api/health", "GET"),
     ("/api/v1/auth/login", "POST"),
     ("/api/v1/auth/signup", "POST"),
+    ("/api/v1/auth/refresh", "POST"),
+    ("/api/v1/auth/logout", "POST"),
     ("/docs", "GET"),
     ("/docs/oauth2-redirect", "GET"),
     ("/redoc", "GET"),
