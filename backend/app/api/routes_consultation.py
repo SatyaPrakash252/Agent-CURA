@@ -1,15 +1,18 @@
 """
 Project Cura - Consultation REST API Routes.
 
-Provides endpoints for starting, finalizing, and querying consultations.
+Provides endpoints for starting, finalizing, and querying consultations,
+all scoped to the caller's org_id and audit logged.
 """
 
+import contextlib
 import logging
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.agents.orchestrator import Orchestrator
+from app.config import DEFAULT_ORG_ID
 from app.middleware.auth import get_current_user
 from app.models.database import (
     create_patient,
@@ -17,6 +20,7 @@ from app.models.database import (
     get_dashboard_stats,
     get_patient,
     get_recent_consultations,
+    log_audit,
 )
 from app.models.schemas import (
     ConsultationFinalizeRequest,
@@ -28,6 +32,15 @@ from app.models.schemas import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/consultation", tags=["Consultation"])
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        if parts:
+            return parts[-1]
+    return request.client.host if request.client else "unknown"
 
 
 @router.post("/start")
@@ -57,13 +70,14 @@ async def start_consultation(
 @router.post("/finalize", response_model=ConsultationResult)
 async def finalize_consultation(
     request: ConsultationFinalizeRequest,
+    http_request: Request,
     user: dict = Depends(get_current_user),
 ) -> ConsultationResult:
     """
     Finalize a consultation by processing the transcript through the AI pipeline.
 
     Runs the full Scribe -> Auditor -> Billing pipeline and returns
-    the complete ConsultationResult.
+    the complete ConsultationResult scoped to the caller's org_id.
     """
     if not request.transcript or not request.transcript.strip():
         raise HTTPException(
@@ -72,16 +86,18 @@ async def finalize_consultation(
         )
 
     session_id = request.session_id if request.session_id else str(uuid4())
+    org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
     logger.info(
-        "Finalizing consultation %s for patient %s (transcript length: %d, user: %s)",
+        "Finalizing consultation %s for patient %s (transcript length: %d, user: %s, org: %s)",
         session_id,
         request.patient_id,
         len(request.transcript),
         user.get("username", "unknown"),
+        org_id,
     )
 
     try:
-        p_record = await get_patient(request.patient_id)
+        p_record = await get_patient(request.patient_id, org_id=org_id)
         if p_record is None or request.patient_name:
             patient_data = PatientCreate(
                 patient_id=request.patient_id,
@@ -100,7 +116,7 @@ async def finalize_consultation(
                     else "Auto-registered/updated during finalize."
                 ),
             )
-            await create_patient(patient_data)
+            await create_patient(patient_data, org_id=org_id)
             logger.info(
                 "Auto-created/updated patient record for %s inside finalize", request.patient_id
             )
@@ -111,7 +127,21 @@ async def finalize_consultation(
             patient_id=request.patient_id,
             session_id=session_id,
             speaker_segments=request.speaker_segments,
+            org_id=org_id,
         )
+        with contextlib.suppress(Exception):
+            await log_audit(
+                username=user.get("username", "unknown"),
+                action="consultation_finalize",
+                resource_type="consultation",
+                resource_id=session_id,
+                ip_address=_client_ip(http_request),
+                details={
+                    "patient_id": request.patient_id,
+                    "org_id": org_id,
+                    "user_agent": http_request.headers.get("user-agent", "")[:512],
+                },
+            )
         return result
     except Exception as e:
         logger.error("Consultation finalization failed: %s", e)
@@ -124,14 +154,29 @@ async def finalize_consultation(
 @router.get("/{session_id}")
 async def get_consultation_result(
     session_id: str,
+    http_request: Request,
     user: dict = Depends(get_current_user),
 ) -> dict:
-    """Retrieve a consultation result by session_id."""
-    result = await get_consultation(session_id)
+    """Retrieve a consultation result by session_id within the caller's org_id."""
+    org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
+    result = await get_consultation(session_id, org_id=org_id)
     if result is None:
         raise HTTPException(
             status_code=404,
             detail=f"Consultation {session_id} not found.",
+        )
+
+    with contextlib.suppress(Exception):
+        await log_audit(
+            username=user.get("username", "unknown"),
+            action="consultation_read",
+            resource_type="consultation",
+            resource_id=session_id,
+            ip_address=_client_ip(http_request),
+            details={
+                "org_id": org_id,
+                "user_agent": http_request.headers.get("user-agent", "")[:512],
+            },
         )
     return result
 
@@ -139,10 +184,12 @@ async def get_consultation_result(
 @router.get("/{session_id}/fhir")
 async def get_consultation_fhir(
     session_id: str,
+    http_request: Request,
     user: dict = Depends(get_current_user),
 ) -> dict:
-    """Retrieve the FHIR bundle for a consultation."""
-    result = await get_consultation(session_id)
+    """Retrieve the FHIR bundle for a consultation within the caller's org_id."""
+    org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
+    result = await get_consultation(session_id, org_id=org_id)
     if result is None:
         raise HTTPException(
             status_code=404,
@@ -156,6 +203,18 @@ async def get_consultation_fhir(
             detail=f"No FHIR bundle available for consultation {session_id}.",
         )
 
+    with contextlib.suppress(Exception):
+        await log_audit(
+            username=user.get("username", "unknown"),
+            action="consultation_fhir_read",
+            resource_type="consultation",
+            resource_id=session_id,
+            ip_address=_client_ip(http_request),
+            details={
+                "org_id": org_id,
+                "user_agent": http_request.headers.get("user-agent", "")[:512],
+            },
+        )
     return fhir_bundle
 
 
@@ -163,13 +222,15 @@ async def get_consultation_fhir(
 async def list_recent_consultations(
     user: dict = Depends(get_current_user),
 ) -> list[dict]:
-    """Fetch the 20 most recent consultations across all patients."""
-    return await get_recent_consultations(limit=20)
+    """Fetch the 20 most recent consultations within the caller's org_id."""
+    org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
+    return await get_recent_consultations(limit=20, org_id=org_id)
 
 
 @router.get("/stats/dashboard")
 async def dashboard_stats(
     user: dict = Depends(get_current_user),
 ) -> dict:
-    """Aggregate dashboard statistics (patient count, sessions today, avg confidence)."""
-    return await get_dashboard_stats()
+    """Aggregate dashboard statistics scoped to the caller's org_id."""
+    org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
+    return await get_dashboard_stats(org_id=org_id)
