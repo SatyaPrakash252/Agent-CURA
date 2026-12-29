@@ -1,13 +1,12 @@
 """
 Project Cura - Agent A: The Scribe.
 
-Generates SOAP notes from raw consultation transcripts using
-Groq's Llama 3.3 70B model. Handles language detection and
-translation to medical English.
+Generates SOAP notes from raw consultation transcripts using a configurable
+Groq LLM (defaulting to settings.LLM_MODEL_SCRIBE). Handles language detection
+and translation to medical English.
 """
 
 import asyncio
-import json
 import logging
 
 from langchain_core.output_parsers import JsonOutputParser
@@ -70,9 +69,10 @@ class ScribeAgent:
         settings = get_settings()
         self._llm = ChatGroq(
             api_key=settings.GROQ_API_KEY,
-            model_name="llama-3.3-70b-versatile",
+            model_name=settings.LLM_MODEL_SCRIBE,
             temperature=0.1,
             max_tokens=2048,
+            request_timeout=settings.LLM_TIMEOUT_SECONDS,
         )
         self._prompt = ChatPromptTemplate.from_messages(
             [
@@ -82,7 +82,7 @@ class ScribeAgent:
         )
         self._parser = JsonOutputParser()
         self._chain = self._prompt | self._llm | self._parser
-        self._max_retries = 3
+        self._max_retries = settings.LLM_MAX_RETRIES
 
     async def generate_soap(self, transcript: str) -> dict:
         """
@@ -138,7 +138,7 @@ class ScribeAgent:
 
                 # Check for rate limit errors
                 if "rate_limit" in error_str or "429" in error_str or "rate limit" in error_str:
-                    wait_time = (2 ** attempt) * 2  # 2, 4, 8 seconds
+                    wait_time = (2**attempt) * 2  # 2, 4, 8 seconds
                     logger.warning(
                         "Groq rate limit hit (attempt %d/%d), waiting %ds...",
                         attempt + 1,

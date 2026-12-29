@@ -22,6 +22,14 @@ class Settings(BaseSettings):
     SUPABASE_KEY: str
     DEEPGRAM_API_KEY: str | None = None
 
+    # --- LLM Models (Groq) ---
+    LLM_MODEL_SCRIBE: str = "openai/gpt-oss-120b"
+    LLM_MODEL_AUDITOR: str = "openai/gpt-oss-20b"
+    LLM_MODEL_BILLING: str = "openai/gpt-oss-20b"
+    LLM_MODEL_REFINER: str = "openai/gpt-oss-20b"
+    LLM_MAX_RETRIES: int = 3
+    LLM_TIMEOUT_SECONDS: float = 45.0
+
     # --- Whisper ---
     WHISPER_MODEL_SIZE: str = "tiny"
     WHISPER_DEVICE: str = "cpu"
@@ -66,7 +74,7 @@ class Settings(BaseSettings):
     }
 
 
-@lru_cache()
+@lru_cache
 def get_settings() -> Settings:
     """Return a cached singleton Settings instance."""
     return Settings()

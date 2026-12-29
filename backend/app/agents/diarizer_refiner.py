@@ -1,12 +1,12 @@
 """
 Project Cura - Agent D: Speaker Diarization Refiner.
 
-Refines the raw speaker labels of a transcription using Groq's Llama 3.1 8B.
+Refines the raw speaker labels of a transcription using a configurable
+Groq LLM (defaulting to settings.LLM_MODEL_REFINER).
 Determines clinical roles (Doctor vs Patient) based on the dialogue context.
 """
 
 import asyncio
-import json
 import logging
 
 from langchain_core.output_parsers import JsonOutputParser
@@ -54,19 +54,20 @@ Return the JSON response:"""
 class DiarizerRefinerAgent:
     """
     Agent D - Speaker Diarization Refiner.
-    
+
     Refines speaker labels for a list of SpeakerSegments by analyzing
     the conversation context using Groq.
     """
 
     def __init__(self) -> None:
-        """Initialize the Refiner agent with Groq LLM (8B model for speed)."""
+        """Initialize the Refiner agent with Groq LLM from settings."""
         settings = get_settings()
         self._llm = ChatGroq(
             api_key=settings.GROQ_API_KEY,
-            model_name="llama-3.1-8b-instant",
+            model_name=settings.LLM_MODEL_REFINER,
             temperature=0.0,
             max_tokens=1024,
+            request_timeout=settings.LLM_TIMEOUT_SECONDS,
         )
         self._prompt = ChatPromptTemplate.from_messages(
             [
@@ -76,11 +77,9 @@ class DiarizerRefinerAgent:
         )
         self._parser = JsonOutputParser()
         self._chain = self._prompt | self._llm | self._parser
-        self._max_retries = 3
+        self._max_retries = settings.LLM_MAX_RETRIES
 
-    async def refine_segments(
-        self, segments: list[SpeakerSegment]
-    ) -> list[SpeakerSegment]:
+    async def refine_segments(self, segments: list[SpeakerSegment]) -> list[SpeakerSegment]:
         """
         Refine the speaker labels for a list of segments.
 
@@ -96,7 +95,7 @@ class DiarizerRefinerAgent:
         # Format segments for the LLM prompt
         turns_text = []
         for idx, seg in enumerate(segments):
-            turns_text.append(f"{idx}. {seg.speaker}: \"{seg.text}\"")
+            turns_text.append(f'{idx}. {seg.speaker}: "{seg.text}"')
         turns_payload = "\n".join(turns_text)
 
         last_error: Exception | None = None
@@ -135,7 +134,7 @@ class DiarizerRefinerAgent:
                 error_str = str(e).lower()
 
                 if "rate_limit" in error_str or "429" in error_str or "rate limit" in error_str:
-                    wait_time = (2 ** attempt) * 2
+                    wait_time = (2**attempt) * 2
                     logger.warning(
                         "Groq rate limit hit in DiarizerRefiner (attempt %d/%d), waiting %ds...",
                         attempt + 1,

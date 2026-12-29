@@ -2,11 +2,10 @@
 Project Cura - Agent B: The Clinical Auditor.
 
 Audits SOAP notes for clinical accuracy, safety, and completeness.
-Uses Groq's Llama 3.1 8B model for cost-effective validation.
+Uses a configurable Groq LLM (defaulting to settings.LLM_MODEL_AUDITOR).
 """
 
 import asyncio
-import json
 import logging
 
 from langchain_core.output_parsers import JsonOutputParser
@@ -81,13 +80,14 @@ class AuditorAgent:
     """
 
     def __init__(self) -> None:
-        """Initialize the Auditor agent with Groq LLM (8B model for cost efficiency)."""
+        """Initialize the Auditor agent with Groq LLM from settings."""
         settings = get_settings()
         self._llm = ChatGroq(
             api_key=settings.GROQ_API_KEY,
-            model_name="llama-3.1-8b-instant",
+            model_name=settings.LLM_MODEL_AUDITOR,
             temperature=0.0,
             max_tokens=1536,
+            request_timeout=settings.LLM_TIMEOUT_SECONDS,
         )
         self._prompt = ChatPromptTemplate.from_messages(
             [
@@ -97,7 +97,7 @@ class AuditorAgent:
         )
         self._parser = JsonOutputParser()
         self._chain = self._prompt | self._llm | self._parser
-        self._max_retries = 3
+        self._max_retries = settings.LLM_MAX_RETRIES
 
     async def audit_soap(self, soap: SOAPNote, transcript: str) -> dict:
         """
@@ -177,7 +177,7 @@ class AuditorAgent:
                 error_str = str(e).lower()
 
                 if "rate_limit" in error_str or "429" in error_str or "rate limit" in error_str:
-                    wait_time = (2 ** attempt) * 2
+                    wait_time = (2**attempt) * 2
                     logger.warning(
                         "Groq rate limit hit in Auditor (attempt %d/%d), waiting %ds...",
                         attempt + 1,

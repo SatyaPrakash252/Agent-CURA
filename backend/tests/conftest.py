@@ -25,6 +25,12 @@ def mock_settings():
     """Mock application settings."""
     settings = MagicMock()
     settings.GROQ_API_KEY = "test-groq-key"
+    settings.LLM_MODEL_SCRIBE = "openai/gpt-oss-120b"
+    settings.LLM_MODEL_AUDITOR = "openai/gpt-oss-20b"
+    settings.LLM_MODEL_BILLING = "openai/gpt-oss-20b"
+    settings.LLM_MODEL_REFINER = "openai/gpt-oss-20b"
+    settings.LLM_MAX_RETRIES = 3
+    settings.LLM_TIMEOUT_SECONDS = 45.0
     settings.SUPABASE_URL = "https://test.supabase.co"
     settings.SUPABASE_KEY = "test-supabase-key"
     settings.WHISPER_MODEL_SIZE = "tiny"

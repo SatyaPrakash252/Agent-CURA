@@ -1,0 +1,302 @@
+{
+  "session_id": "phase0-synthetic-sore-throat-01",
+  "patient_id": "SYNTHETIC-PHASE0-01",
+  "soap": {
+    "subjective": "Patient reports a sore throat for the past three days that hurts when swallowing. States a mild fever of about 100.4°F last night and feeling a bit tired. Denies cough, runny nose, skin rash, difficulty breathing, chest pain, and known drug allergies. Asks whether antibiotics are needed and requests advice for pain and fever control.",
+    "objective": "Temperature 100.2°F, blood pressure 118/76 mmHg, pulse 82 bpm. Throat mildly erythematous without white exudates; tonsils not enlarged. No cervical lymphadenopathy. Lung auscultation clear.",
+    "assessment": "Acute viral pharyngitis (likely viral etiology, low likelihood of streptococcal infection).",
+    "plan": "1. Symptomatic treatment: Acetaminophen (paracetamol) 500 mg PO every 8 hours as needed for throat pain or fever.\n2. Warm salt‑water gargles three times daily.\n3. Encourage adequate fluid intake.\n4. No antibiotics prescribed at this time.\n5. Return precautions: Seek care if fever persists beyond three additional days, symptoms worsen, or difficulty breathing or swallowing liquids develops.\n6. Follow‑up: Routine follow‑up not required unless symptoms change."
+  },
+  "billing_codes": [
+    {
+      "code": "J02.9",
+      "description": "Acute pharyngitis, unspecified",
+      "code_type": "ICD-10-CM"
+    },
+    {
+      "code": "R50.9",
+      "description": "Fever, unspecified",
+      "code_type": "ICD-10-CM"
+    },
+    {
+      "code": "R53.1",
+      "description": "Weakness",
+      "code_type": "ICD-10-CM"
+    }
+  ],
+  "intents": [
+    {
+      "type": "MEDICINE",
+      "item": "Acetaminophen 500 mg PO every 8 hours as needed for throat pain or fever",
+      "urgency": "routine"
+    },
+    {
+      "type": "FOLLOWUP",
+      "item": "Return precautions: Seek care if fever persists beyond three additional days, symptoms worsen, or difficulty breathing or swallowing liquids develops",
+      "urgency": "routine"
+    },
+    {
+      "type": "FOLLOWUP",
+      "item": "Routine follow-up not required unless symptoms change",
+      "urgency": "routine"
+    }
+  ],
+  "safety_flags": [
+    {
+      "level": "INFO",
+      "message": "Plan does not explicitly address the patient’s reported mild fatigue, which was mentioned in the subjective section.",
+      "requires_review": false
+    }
+  ],
+  "speaker_segments": [],
+  "raw_transcript": "Doctor: Good morning. What brings you into the clinic today?\nPatient: Hi doctor. I have had a really sore throat for the past three days, and it hurts when I swallow.\nDoctor: Have you had a fever, cough, runny nose, or any skin rash?\nPatient: I had a mild fever around 100.4 degrees Fahrenheit last night, and I feel a bit tired, but I do not have a cough or any rash.\nDoctor: Okay. Any difficulty breathing, chest pain, or known drug allergies?\nPatient: No trouble breathing, no chest pain, and no medication allergies that I know of.\nDoctor: Let me take a look at your throat and check your vitals. Your temperature today is 100.2 degrees Fahrenheit, blood pressure is 118 over 76, and pulse is 82. On exam, your throat looks mildly red without white exudates, your tonsils are not enlarged, and there is no swelling in your neck lymph nodes. Your lungs sound clear.\nPatient: Do I need antibiotics for this?\nDoctor: Based on your exam—sore throat, mild fever, no exudates, and clear lungs—this looks like acute viral pharyngitis rather than a bacterial strep infection, so antibiotics are not needed right now.\nPatient: Alright, what should I take for the pain and fever?\nDoctor: Take paracetamol 500 mg by mouth every 8 hours as needed for throat pain or fever, do warm salt water gargles three times a day, and drink plenty of fluids. If your fever persists beyond three more days, worsens, or you develop difficulty breathing or swallowing liquids, come back right away for re-evaluation.\nPatient: Thank you, doctor. I will follow that.\n",
+  "redacted_transcript": "Doctor: Good morning. What brings you into the clinic today?\nPatient: Hi doctor. I have had a really sore throat for the past three days, and it hurts when I swallow.\nDoctor: Have you had a fever, cough, runny nose, or any skin rash?\nPatient: I had a mild fever around 100.4 degrees Fahrenheit last night, and I feel a bit tired, but I do not have a cough or any rash.\nDoctor: Okay. Any difficulty breathing, chest pain, or known drug allergies?\nPatient: No trouble breathing, no chest pain, and no medication allergies that I know of.\nDoctor: Let me take a look at your throat and check your vitals. Your temperature today is 100.2 degrees Fahrenheit, blood pressure is 118 over 76, and pulse is 82. On exam, your throat looks mildly red without white exudates, your tonsils are not enlarged, and there is no swelling in your neck lymph nodes. Your lungs sound clear.\nPatient: Do I need antibiotics for this?\nDoctor: Based on your exam—sore throat, mild fever, no exudates, and clear lungs—this looks like acute viral pharyngitis rather than a bacterial strep infection, so antibiotics are not needed right now.\nPatient: Alright, what should I take for the pain and fever?\nDoctor: Take paracetamol 500 mg by mouth every 8 hours as needed for throat pain or fever, do warm salt water gargles three times a day, and drink plenty of fluids. If your fever persists beyond three more days, worsens, or you develop difficulty breathing or swallowing liquids, come back right away for re-evaluation.\nPatient: Thank you, doctor. I will follow that.\n",
+  "fhir_bundle": {
+    "resourceType": "Bundle",
+    "id": "cb7441ef-e909-4209-ab27-fad9102e8bfc",
+    "type": "transaction",
+    "timestamp": "2026-12-29T18:32:48.675576+00:00",
+    "identifier": {
+      "system": "urn:project-cura:bundle",
+      "value": "SYNTHETIC-PHASE0-01-phase0-synthetic-sore-throat-01"
+    },
+    "entry": [
+      {
+        "fullUrl": "urn:uuid:ed3ad001-16e9-47ac-8eaa-90f4c6819478",
+        "resource": {
+          "resourceType": "Encounter",
+          "id": "ed3ad001-16e9-47ac-8eaa-90f4c6819478",
+          "identifier": [
+            {
+              "system": "urn:project-cura:session",
+              "value": "phase0-synthetic-sore-throat-01"
+            }
+          ],
+          "status": "finished",
+          "class": {
+            "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+            "code": "AMB",
+            "display": "ambulatory"
+          },
+          "type": [
+            {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "308335008",
+                  "display": "Patient encounter procedure"
+                }
+              ]
+            }
+          ],
+          "subject": {
+            "reference": "Patient/SYNTHETIC-PHASE0-01"
+          },
+          "period": {
+            "start": "2026-12-29T18:32:48.675576+00:00",
+            "end": "2026-12-29T18:32:48.675576+00:00"
+          },
+          "reasonCode": [
+            {
+              "text": "Patient reports a sore throat for the past three days that hurts when swallowing. States a mild fever of about 100.4°F last night and feeling a bit tired. Denies cough, runny nose, skin rash, difficul"
+            }
+          ],
+          "extension": [
+            {
+              "url": "urn:project-cura:soap-subjective",
+              "valueString": "Patient reports a sore throat for the past three days that hurts when swallowing. States a mild fever of about 100.4°F last night and feeling a bit tired. Denies cough, runny nose, skin rash, difficulty breathing, chest pain, and known drug allergies. Asks whether antibiotics are needed and requests advice for pain and fever control."
+            },
+            {
+              "url": "urn:project-cura:soap-objective",
+              "valueString": "Temperature 100.2°F, blood pressure 118/76 mmHg, pulse 82 bpm. Throat mildly erythematous without white exudates; tonsils not enlarged. No cervical lymphadenopathy. Lung auscultation clear."
+            },
+            {
+              "url": "urn:project-cura:soap-assessment",
+              "valueString": "Acute viral pharyngitis (likely viral etiology, low likelihood of streptococcal infection)."
+            },
+            {
+              "url": "urn:project-cura:soap-plan",
+              "valueString": "1. Symptomatic treatment: Acetaminophen (paracetamol) 500 mg PO every 8 hours as needed for throat pain or fever.\n2. Warm salt‑water gargles three times daily.\n3. Encourage adequate fluid intake.\n4. No antibiotics prescribed at this time.\n5. Return precautions: Seek care if fever persists beyond three additional days, symptoms worsen, or difficulty breathing or swallowing liquids develops.\n6. Follow‑up: Routine follow‑up not required unless symptoms change."
+            }
+          ]
+        },
+        "request": {
+          "method": "POST",
+          "url": "Encounter"
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:aa9e3201-5a99-4544-be57-ebd8977f753c",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "aa9e3201-5a99-4544-be57-ebd8977f753c",
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active",
+                "display": "Active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed",
+                "display": "Confirmed"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "J02.9",
+                "display": "Acute pharyngitis, unspecified"
+              }
+            ],
+            "text": "Acute pharyngitis, unspecified"
+          },
+          "subject": {
+            "reference": "Patient/SYNTHETIC-PHASE0-01"
+          },
+          "recordedDate": "2026-12-29T18:32:48.675576+00:00"
+        },
+        "request": {
+          "method": "POST",
+          "url": "Condition"
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:518f8e50-450b-46f6-8677-1f6eb1bd0d86",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "518f8e50-450b-46f6-8677-1f6eb1bd0d86",
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active",
+                "display": "Active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed",
+                "display": "Confirmed"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "R50.9",
+                "display": "Fever, unspecified"
+              }
+            ],
+            "text": "Fever, unspecified"
+          },
+          "subject": {
+            "reference": "Patient/SYNTHETIC-PHASE0-01"
+          },
+          "recordedDate": "2026-12-29T18:32:48.675576+00:00"
+        },
+        "request": {
+          "method": "POST",
+          "url": "Condition"
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:b2c1105f-9724-4fcf-ab0d-cb6fd497e92d",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "b2c1105f-9724-4fcf-ab0d-cb6fd497e92d",
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active",
+                "display": "Active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed",
+                "display": "Confirmed"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "R53.1",
+                "display": "Weakness"
+              }
+            ],
+            "text": "Weakness"
+          },
+          "subject": {
+            "reference": "Patient/SYNTHETIC-PHASE0-01"
+          },
+          "recordedDate": "2026-12-29T18:32:48.675576+00:00"
+        },
+        "request": {
+          "method": "POST",
+          "url": "Condition"
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:b31ac08c-16c4-46eb-b33a-a4c797f91bb2",
+        "resource": {
+          "resourceType": "MedicationRequest",
+          "id": "b31ac08c-16c4-46eb-b33a-a4c797f91bb2",
+          "status": "active",
+          "intent": "order",
+          "medicationCodeableConcept": {
+            "coding": [
+              {
+                "system": "http://www.nlm.nih.gov/research/umls/rxnorm",
+                "display": "Acetaminophen 500 mg PO every 8 hours as needed for throat pain or fever"
+              }
+            ],
+            "text": "Acetaminophen 500 mg PO every 8 hours as needed for throat pain or fever"
+          },
+          "subject": {
+            "reference": "Patient/SYNTHETIC-PHASE0-01"
+          },
+          "authoredOn": "2026-12-29T18:32:48.675576+00:00",
+          "dosageInstruction": [
+            {
+              "text": "Acetaminophen 500 mg PO every 8 hours as needed for throat pain or fever",
+              "timing": {
+                "repeat": {
+                  "frequency": 1,
+                  "period": 1,
+                  "periodUnit": "d"
+                }
+              }
+            }
+          ],
+          "requester": {
+            "reference": "Practitioner/auto-generated"
+          }
+        },
+        "request": {
+          "method": "POST",
+          "url": "MedicationRequest"
+        }
+      }
+    ]
+  },
+  "confidence_score": 90.0,
+  "created_at": "2026-12-29T18:32:48.675576+00:00"
+}
