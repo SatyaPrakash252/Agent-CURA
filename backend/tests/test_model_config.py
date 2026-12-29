@@ -30,7 +30,9 @@ def test_settings_default_llm_models():
     settings = Settings(
         GROQ_API_KEY="test-groq-key",
         SUPABASE_URL="https://test.supabase.co",
-        SUPABASE_KEY="test-supabase-key",
+        SUPABASE_SERVICE_ROLE_KEY="test-service-role-key",
+        JWT_SECRET_KEY="test-jwt-secret-that-is-32-chars-min",
+        ADMIN_PASSWORD="StrongTestAdminPassword!99",
         _env_file=None,
     )
     assert settings.LLM_MODEL_SCRIBE == "openai/gpt-oss-120b"
@@ -45,7 +47,9 @@ def test_agents_use_models_from_settings(monkeypatch):
     """Verify every agent reads its model ID, retries, and timeout from settings."""
     monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
     monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
-    monkeypatch.setenv("SUPABASE_KEY", "test-supabase-key")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-jwt-secret-that-is-32-chars-min")
+    monkeypatch.setenv("ADMIN_PASSWORD", "StrongTestAdminPassword!99")
     monkeypatch.setenv("LLM_MODEL_SCRIBE", "custom/scribe-model")
     monkeypatch.setenv("LLM_MODEL_AUDITOR", "custom/auditor-model")
     monkeypatch.setenv("LLM_MODEL_BILLING", "custom/billing-model")

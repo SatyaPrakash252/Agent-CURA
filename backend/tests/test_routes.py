@@ -4,46 +4,39 @@ Project Cura - API Route Tests.
 Tests REST API endpoints using FastAPI TestClient.
 """
 
+from unittest.mock import AsyncMock, patch
+
 import pytest
-from unittest.mock import patch, AsyncMock, MagicMock
 from fastapi.testclient import TestClient
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     """Create a test client with mocked dependencies."""
-    # Mock the settings and services before importing the app
-    with patch("app.config.get_settings") as mock_settings, \
-         patch("app.services.transcriber.load_model"), \
-         patch("app.services.transcriber.is_model_loaded", return_value=True), \
-         patch("app.middleware.auth.bootstrap_admin_user", new_callable=AsyncMock):
+    monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "")
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-jwt-secret-that-is-32-chars-min")
+    monkeypatch.setenv("ADMIN_PASSWORD", "StrongTestAdminPassword!99")
+    monkeypatch.setenv("CORS_ORIGINS", "http://localhost:3000")
+    monkeypatch.setenv("RATE_LIMIT_REQUESTS", "1000")
+    from app.config import get_settings
 
-        settings = MagicMock()
-        settings.GROQ_API_KEY = "test-key"
-        settings.LLM_MODEL_SCRIBE = "openai/gpt-oss-120b"
-        settings.LLM_MODEL_AUDITOR = "openai/gpt-oss-20b"
-        settings.LLM_MODEL_BILLING = "openai/gpt-oss-20b"
-        settings.LLM_MODEL_REFINER = "openai/gpt-oss-20b"
-        settings.LLM_MAX_RETRIES = 3
-        settings.LLM_TIMEOUT_SECONDS = 45.0
-        settings.SUPABASE_URL = "https://test.supabase.co"
-        settings.SUPABASE_KEY = "test-key"
-        settings.WHISPER_MODEL_SIZE = "tiny"
-        settings.WHISPER_DEVICE = "cpu"
-        settings.WHISPER_COMPUTE_TYPE = "int8"
-        settings.MODEL_DOWNLOAD_ROOT = "./test_models"
-        settings.JWT_SECRET_KEY = "test-jwt-secret"
-        settings.JWT_ALGORITHM = "HS256"
-        settings.JWT_EXPIRY_MINUTES = 60
-        settings.ADMIN_USERNAME = "admin"
-        settings.ADMIN_PASSWORD = "admin123"
-        settings.RATE_LIMIT_REQUESTS = 1000
-        settings.RATE_LIMIT_WINDOW_SECONDS = 60
-        settings.CORS_ORIGINS = ["http://localhost:3000"]
-        mock_settings.return_value = settings
+    get_settings.cache_clear()
 
-        from app.main import app
-        yield TestClient(app)
+    with (
+        patch("app.services.transcriber.load_model"),
+        patch("app.services.transcriber.is_model_loaded", return_value=True),
+        patch("app.middleware.auth.bootstrap_admin_user", new_callable=AsyncMock),
+        patch("app.models.database.init_db"),
+        patch("app.models.database.sync_sqlite_to_supabase", new_callable=AsyncMock),
+    ):
+        from app.main import create_app
+
+        yield TestClient(create_app())
+    get_settings.cache_clear()
 
 
 class TestRootEndpoint:
@@ -77,6 +70,7 @@ class TestAuthEndpoints:
     @patch("app.api.routes_auth.log_audit", new_callable=AsyncMock)
     def test_login_success(self, mock_audit, mock_update, mock_get_user, client):
         from app.middleware.auth import hash_password
+
         mock_get_user.return_value = {
             "username": "admin",
             "password_hash": hash_password("admin123"),
@@ -85,10 +79,13 @@ class TestAuthEndpoints:
             "is_active": True,
         }
 
-        response = client.post("/api/v1/auth/login", json={
-            "username": "admin",
-            "password": "admin123",
-        })
+        response = client.post(
+            "/api/v1/auth/login",
+            json={
+                "username": "admin",
+                "password": "admin123",
+            },
+        )
         assert response.status_code == 200
         data = response.json()
         assert "access_token" in data
@@ -108,13 +105,16 @@ class TestAuthEndpoints:
             "credentials": "NPI-55555",
         }
 
-        response = client.post("/api/v1/auth/signup", json={
-            "username": "newdoctor",
-            "password": "doctorpassword",
-            "full_name": "Dr. House",
-            "expertise": "Diagnostic Medicine",
-            "credentials": "NPI-55555",
-        })
+        response = client.post(
+            "/api/v1/auth/signup",
+            json={
+                "username": "newdoctor",
+                "password": "doctorpassword",
+                "full_name": "Dr. House",
+                "expertise": "Diagnostic Medicine",
+                "credentials": "NPI-55555",
+            },
+        )
         assert response.status_code == 200
         data = response.json()
         assert "access_token" in data
@@ -125,6 +125,7 @@ class TestAuthEndpoints:
     @patch("app.api.routes_auth.get_user_by_username", new_callable=AsyncMock)
     def test_login_invalid_password(self, mock_get_user, client):
         from app.middleware.auth import hash_password
+
         mock_get_user.return_value = {
             "username": "admin",
             "password_hash": hash_password("correct-password"),
@@ -133,20 +134,26 @@ class TestAuthEndpoints:
             "is_active": True,
         }
 
-        response = client.post("/api/v1/auth/login", json={
-            "username": "admin",
-            "password": "wrong-password",
-        })
+        response = client.post(
+            "/api/v1/auth/login",
+            json={
+                "username": "admin",
+                "password": "wrong-password",
+            },
+        )
         assert response.status_code == 401
 
     @patch("app.api.routes_auth.get_user_by_username", new_callable=AsyncMock)
     def test_login_user_not_found(self, mock_get_user, client):
         mock_get_user.return_value = None
 
-        response = client.post("/api/v1/auth/login", json={
-            "username": "nonexistent",
-            "password": "pass",
-        })
+        response = client.post(
+            "/api/v1/auth/login",
+            json={
+                "username": "nonexistent",
+                "password": "pass",
+            },
+        )
         assert response.status_code == 401
 
 
@@ -154,10 +161,13 @@ class TestConsultationEndpoints:
     def _get_auth_token(self, client) -> str:
         """Helper to get a valid JWT token for protected routes."""
         from app.middleware.auth import create_access_token
+
         return create_access_token({"sub": "test-user", "role": "doctor"})
 
+    @patch("app.middleware.auth.get_user_by_username", new_callable=AsyncMock)
     @patch("app.api.routes_consultation.get_recent_consultations", new_callable=AsyncMock)
-    def test_list_consultations(self, mock_recent, client):
+    def test_list_consultations(self, mock_recent, mock_get_user, client):
+        mock_get_user.return_value = {"username": "test-user", "role": "doctor", "is_active": True}
         mock_recent.return_value = []
         token = self._get_auth_token(client)
         response = client.get(
@@ -166,8 +176,10 @@ class TestConsultationEndpoints:
         )
         assert response.status_code == 200
 
+    @patch("app.middleware.auth.get_user_by_username", new_callable=AsyncMock)
     @patch("app.api.routes_consultation.get_dashboard_stats", new_callable=AsyncMock)
-    def test_dashboard_stats(self, mock_stats, client):
+    def test_dashboard_stats(self, mock_stats, mock_get_user, client):
+        mock_get_user.return_value = {"username": "test-user", "role": "doctor", "is_active": True}
         mock_stats.return_value = {
             "patient_count": 10,
             "today_sessions": 3,
