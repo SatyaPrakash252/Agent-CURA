@@ -42,8 +42,12 @@ async def lifespan(app: FastAPI):
     """
     logger.info("Project Cura API v2.0.0 starting up...")
 
+    # Validate required configuration immediately on startup
+    settings = get_settings()
+
     # Pre-initialize database connectivity and tables at startup
     from app.models.database import init_db
+
     try:
         logger.info("Pre-initializing database connectivity and tables...")
         init_db()
@@ -52,7 +56,6 @@ async def lifespan(app: FastAPI):
         logger.error("Failed to pre-initialize database: %s", db_err)
 
     # Pre-load Whisper model only if Deepgram is NOT configured (Whisper is the fallback)
-    settings = get_settings()
     has_deepgram = bool(settings.DEEPGRAM_API_KEY and len(settings.DEEPGRAM_API_KEY.strip()) > 0)
 
     if has_deepgram:
@@ -75,6 +78,7 @@ async def lifespan(app: FastAPI):
 
     # Synchronize local SQLite records to Supabase at startup
     from app.models.database import sync_sqlite_to_supabase
+
     try:
         await sync_sqlite_to_supabase()
     except Exception as sync_err:
@@ -85,91 +89,100 @@ async def lifespan(app: FastAPI):
     logger.info("Project Cura API shutting down...")
 
 
-# Create FastAPI application
-app = FastAPI(
-    title="Project Cura API",
-    description=(
-        "Healthcare AI Documentation Platform — "
-        "Real-time medical consultation transcription, "
-        "SOAP note generation, clinical auditing, billing code extraction, "
-        "and FHIR bundle management."
-    ),
-    version="2.0.0",
-    lifespan=lifespan,
-)
-
-# CORS middleware
-settings = get_settings()
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-# Rate limiter middleware
-app.add_middleware(RateLimiterMiddleware)
-
-# Include API routers (versioned)
-app.include_router(auth_router)
-app.include_router(consultation_router)
-app.include_router(database_router)
-app.include_router(patients_router)
-app.include_router(fhir_router)
-app.include_router(ws_router)
-
-
-@app.get("/", tags=["Root"])
-async def root() -> dict:
-    """Root endpoint returning a welcome message."""
-    return {
-        "message": "Welcome to Project Cura API",
-        "version": "2.0.0",
-        "api_prefix": "/api/v1",
-        "docs": "/docs",
-        "health": "/api/v1/health",
-    }
-
-
-@app.get("/api/v1/health", response_model=HealthResponse, tags=["Health"])
-async def health_check() -> HealthResponse:
-    """
-    API health check endpoint.
-
-    Returns the status of critical subsystems:
-    - Whisper model loading status
-    - Groq API key configuration
-    - Supabase connection configuration
-    """
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application based on current settings."""
     settings = get_settings()
+    is_production = settings.APP_ENV.strip().lower() == "production"
 
-    groq_configured = bool(settings.GROQ_API_KEY and len(settings.GROQ_API_KEY) > 0)
-    supabase_connected = bool(
-        settings.SUPABASE_URL
-        and settings.SUPABASE_KEY
-        and len(settings.SUPABASE_URL) > 0
-    )
-    deepgram_configured = bool(
-        settings.DEEPGRAM_API_KEY
-        and len(settings.DEEPGRAM_API_KEY.strip()) > 0
-    )
-
-    # Whisper is the fallback — if Deepgram is configured, STT is healthy regardless
-    whisper_status = is_model_loaded() or deepgram_configured
-
-    return HealthResponse(
-        status="healthy",
-        whisper_loaded=whisper_status,
-        groq_configured=groq_configured,
-        supabase_connected=supabase_connected,
-        deepgram_configured=deepgram_configured,
+    application = FastAPI(
+        title="Project Cura API",
+        description=(
+            "Healthcare AI Documentation Platform — "
+            "Real-time medical consultation transcription, "
+            "SOAP note generation, clinical auditing, billing code extraction, "
+            "and FHIR bundle management."
+        ),
         version="2.0.0",
+        lifespan=lifespan,
+        docs_url=None if is_production else "/docs",
+        redoc_url=None if is_production else "/redoc",
+        openapi_url=None if is_production else "/openapi.json",
     )
 
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.CORS_ORIGINS,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    application.add_middleware(RateLimiterMiddleware)
 
-# Keep backward-compatible health endpoint
-@app.get("/api/health", response_model=HealthResponse, tags=["Health"], include_in_schema=False)
-async def health_check_legacy() -> HealthResponse:
-    """Legacy health check endpoint for backward compatibility."""
-    return await health_check()
+    application.include_router(auth_router)
+    application.include_router(consultation_router)
+    if not is_production:
+        application.include_router(database_router)
+    application.include_router(patients_router)
+    application.include_router(fhir_router)
+    application.include_router(ws_router)
+
+    @application.get("/", tags=["Root"])
+    async def root() -> dict:
+        """Root endpoint returning a welcome message."""
+        return {
+            "message": "Welcome to Project Cura API",
+            "version": "2.0.0",
+            "api_prefix": "/api/v1",
+            "docs": None if is_production else "/docs",
+            "health": "/api/v1/health",
+        }
+
+    @application.get("/api/v1/health", response_model=HealthResponse, tags=["Health"])
+    async def health_check() -> HealthResponse:
+        """
+        API health check endpoint.
+
+        Returns the status of critical subsystems:
+        - Whisper model loading status
+        - Groq API key configuration
+        - Supabase connection configuration
+        """
+        current_settings = get_settings()
+
+        groq_configured = bool(
+            current_settings.GROQ_API_KEY and len(current_settings.GROQ_API_KEY) > 0
+        )
+        supabase_connected = bool(
+            current_settings.SUPABASE_URL
+            and current_settings.SUPABASE_SERVICE_ROLE_KEY
+            and len(current_settings.SUPABASE_URL) > 0
+        )
+        deepgram_configured = bool(
+            current_settings.DEEPGRAM_API_KEY and len(current_settings.DEEPGRAM_API_KEY.strip()) > 0
+        )
+
+        whisper_status = is_model_loaded() or deepgram_configured
+
+        return HealthResponse(
+            status="healthy",
+            whisper_loaded=whisper_status,
+            groq_configured=groq_configured,
+            supabase_connected=supabase_connected,
+            deepgram_configured=deepgram_configured,
+            version="2.0.0",
+        )
+
+    @application.get(
+        "/api/health",
+        response_model=HealthResponse,
+        tags=["Health"],
+        include_in_schema=False,
+    )
+    async def health_check_legacy() -> HealthResponse:
+        """Legacy health check endpoint for backward compatibility."""
+        return await health_check()
+
+    return application
+
+
+app = create_app()

@@ -66,13 +66,17 @@ export default function AudioRecorder({ sessionId, patientId, onTranscriptChunk,
         (async () => {
           try {
             const formData = new FormData();
-            formData.append("file", audioBlob, "consultation.pcm");
+            formData.append("file", audioBlob, "consultation.wav");
             formData.append("patient_id", patientId);
+
+            const token = typeof window !== 'undefined' ? localStorage.getItem('cura_token') : null;
+            const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
             const uploadUrl = `${API_BASE_URL}/api/v1/transcribe/upload-audio/${sessionId}`;
             console.log(`Uploading accumulated audio recording to: ${uploadUrl} (${audioBlob.size} bytes)...`);
             const uploadResp = await fetch(uploadUrl, {
               method: "POST",
+              headers,
               body: formData,
             });
             if (uploadResp.ok) {

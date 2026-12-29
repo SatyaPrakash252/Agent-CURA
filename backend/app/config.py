@@ -5,21 +5,49 @@ Reads configuration from the .env file in the parent directory
 and provides a singleton settings instance via get_settings().
 """
 
+import base64
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
+
+_DEFAULT_JWT_PLACEHOLDER = "change-this-to-a-random-64-char-string"
+_ADMIN_PASSWORD_PLACEHOLDERS = {
+    "",
+    "admin123",
+    "change-me-immediately",
+    "change-this-password",
+}
+
+
+def _extract_jwt_role(token: str) -> str | None:
+    """Decode an unverified JWT payload just enough to inspect a Supabase key role."""
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        payload_b64 = parts[1] + "=" * (-len(parts[1]) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(payload_b64))
+        role = payload.get("role")
+        return str(role) if role is not None else None
+    except Exception:
+        return None
 
 
 class Settings(BaseSettings):
     """Application settings loaded from environment variables and .env file."""
 
+    # --- Environment ---
+    APP_ENV: str = "development"
+
     # --- External Services ---
     GROQ_API_KEY: str
     SUPABASE_URL: str
-    SUPABASE_KEY: str
+    SUPABASE_SERVICE_ROLE_KEY: str
+    SUPABASE_KEY: str | None = None  # Deprecated anon key; service role required
     DEEPGRAM_API_KEY: str | None = None
 
     # --- LLM Models (Groq) ---
@@ -31,7 +59,7 @@ class Settings(BaseSettings):
     LLM_TIMEOUT_SECONDS: float = 45.0
 
     # --- Whisper ---
-    WHISPER_MODEL_SIZE: str = "tiny"
+    WHISPER_MODEL_SIZE: str = "small"
     WHISPER_DEVICE: str = "cpu"
     WHISPER_COMPUTE_TYPE: str = "int8"
     MODEL_DOWNLOAD_ROOT: str = "models"
@@ -55,17 +83,51 @@ class Settings(BaseSettings):
         return v
 
     # --- JWT Authentication ---
-    JWT_SECRET_KEY: str = "change-this-to-a-random-64-char-string"
+    JWT_SECRET_KEY: str
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRY_MINUTES: int = 480
 
     # --- Default Admin (created on first startup if no users exist) ---
     ADMIN_USERNAME: str = "admin"
-    ADMIN_PASSWORD: str = "admin123"
+    ADMIN_PASSWORD: str
 
     # --- Rate Limiting ---
     RATE_LIMIT_REQUESTS: int = 30  # requests per window
     RATE_LIMIT_WINDOW_SECONDS: int = 60  # window size
+
+    @model_validator(mode="after")
+    def validate_security_settings(self) -> "Settings":
+        """Enforce required non-default secrets and strict CORS/Supabase key rules."""
+        service_key = self.SUPABASE_SERVICE_ROLE_KEY.strip()
+        if not service_key:
+            raise ValueError("SUPABASE_SERVICE_ROLE_KEY must not be empty")
+        if service_key.startswith("sb_publishable_") or _extract_jwt_role(service_key) == "anon":
+            raise ValueError(
+                "SUPABASE_SERVICE_ROLE_KEY must be a Supabase service_role key, not an anon/publishable key"
+            )
+
+        if any(origin.strip() == "*" for origin in self.CORS_ORIGINS):
+            raise ValueError("CORS_ORIGINS cannot contain '*' when allow_credentials=True")
+
+        if self.APP_ENV.strip().lower() == "production":
+            jwt_secret = self.JWT_SECRET_KEY.strip()
+            if jwt_secret == _DEFAULT_JWT_PLACEHOLDER or len(jwt_secret) < 32:
+                raise ValueError(
+                    "JWT_SECRET_KEY must be at least 32 characters and not the default placeholder in production"
+                )
+
+            if self.ADMIN_PASSWORD.strip().lower() in _ADMIN_PASSWORD_PLACEHOLDERS:
+                raise ValueError("ADMIN_PASSWORD must not be a placeholder value in production")
+
+            normalized_origins = {
+                origin.strip().rstrip("/").lower() for origin in self.CORS_ORIGINS
+            }
+            if "http://localhost:3000" in normalized_origins:
+                raise ValueError(
+                    "CORS_ORIGINS must not include http://localhost:3000 in production"
+                )
+
+        return self
 
     model_config = {
         "env_file": str(Path(__file__).resolve().parent.parent.parent / ".env"),

@@ -24,6 +24,7 @@ def event_loop():
 def mock_settings():
     """Mock application settings."""
     settings = MagicMock()
+    settings.APP_ENV = "test"
     settings.GROQ_API_KEY = "test-groq-key"
     settings.LLM_MODEL_SCRIBE = "openai/gpt-oss-120b"
     settings.LLM_MODEL_AUDITOR = "openai/gpt-oss-20b"
@@ -32,16 +33,16 @@ def mock_settings():
     settings.LLM_MAX_RETRIES = 3
     settings.LLM_TIMEOUT_SECONDS = 45.0
     settings.SUPABASE_URL = "https://test.supabase.co"
-    settings.SUPABASE_KEY = "test-supabase-key"
-    settings.WHISPER_MODEL_SIZE = "tiny"
+    settings.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key"
+    settings.WHISPER_MODEL_SIZE = "small"
     settings.WHISPER_DEVICE = "cpu"
     settings.WHISPER_COMPUTE_TYPE = "int8"
     settings.MODEL_DOWNLOAD_ROOT = "./test_models"
-    settings.JWT_SECRET_KEY = "test-jwt-secret"
+    settings.JWT_SECRET_KEY = "test-jwt-secret-that-is-32-chars-min"
     settings.JWT_ALGORITHM = "HS256"
     settings.JWT_EXPIRY_MINUTES = 60
     settings.ADMIN_USERNAME = "admin"
-    settings.ADMIN_PASSWORD = "admin123"
+    settings.ADMIN_PASSWORD = "StrongTestAdminPassword!99"
     settings.RATE_LIMIT_REQUESTS = 100
     settings.RATE_LIMIT_WINDOW_SECONDS = 60
     settings.CORS_ORIGINS = ["http://localhost:3000"]

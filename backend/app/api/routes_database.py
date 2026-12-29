@@ -1,20 +1,33 @@
 """
 Project Cura - Database Explorer REST API Routes.
 
-Provides generic administrative endpoints to inspect tables
-and evict records from either local SQLite or Supabase fallback.
+Provides administrative endpoints to inspect tables and evict records.
+Restricted to admin users and disabled completely in production.
 """
 
 import logging
 import sqlite3
-from fastapi import APIRouter, HTTPException, Depends
 
-from app.models.database import is_supabase_available, get_db_mode, DB_FILE, get_supabase
-from app.middleware.auth import get_current_user
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.config import get_settings
+from app.middleware.auth import require_role
+from app.models.database import DB_FILE, get_db_mode, get_supabase, is_supabase_available
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/v1/database", tags=["Database Explorer"])
+
+def _ensure_non_production() -> None:
+    """Disable developer database browser endpoints in production."""
+    if get_settings().APP_ENV.strip().lower() == "production":
+        raise HTTPException(status_code=404, detail="Not found")
+
+
+router = APIRouter(
+    prefix="/api/v1/database",
+    tags=["Database Explorer"],
+    dependencies=[Depends(_ensure_non_production)],
+)
 
 VALID_TABLES = [
     "patients",
@@ -22,7 +35,7 @@ VALID_TABLES = [
     "audio_recordings",
     "users",
     "audit_log",
-    "fhir_transmissions"
+    "fhir_transmissions",
 ]
 
 
@@ -40,13 +53,13 @@ def _get_sqlite_row_count(table_name: str) -> int:
 
 
 @router.get("/tables")
-async def list_tables(current_user: dict = Depends(get_current_user)) -> list[dict]:
-    """
-    List all tables with their metadata and record counts.
-    """
+async def list_tables(current_user: dict = Depends(require_role("admin"))) -> list[dict]:
+    """List all tables with their metadata and record counts."""
     db_mode = get_db_mode()
     use_supabase = is_supabase_available()
-    logger.info("Database Explorer accessed by %s (Mode: %s)", current_user.get("username"), db_mode)
+    logger.info(
+        "Database Explorer accessed by %s (Mode: %s)", current_user.get("username"), db_mode
+    )
 
     results = []
     for tbl in VALID_TABLES:
@@ -58,16 +71,17 @@ async def list_tables(current_user: dict = Depends(get_current_user)) -> list[di
                 row_count = resp.count or 0
             except Exception as e:
                 logger.error("Failed to count Supabase rows for %s: %s", tbl, e)
-                # Fallback to local SQLite if Supabase resolution failed midway
                 row_count = _get_sqlite_row_count(tbl)
         else:
             row_count = _get_sqlite_row_count(tbl)
 
-        results.append({
-            "name": tbl,
-            "rows": row_count,
-            "mode": db_mode
-        })
+        results.append(
+            {
+                "name": tbl,
+                "rows": row_count,
+                "mode": db_mode,
+            }
+        )
     return results
 
 
@@ -75,23 +89,22 @@ async def list_tables(current_user: dict = Depends(get_current_user)) -> list[di
 async def get_table_data(
     table_name: str,
     limit: int = 100,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_role("admin")),
 ) -> list[dict]:
-    """
-    Retrieve all rows (up to limit) for a given database table.
-    """
+    """Retrieve all rows (up to limit) for a given database table."""
     if table_name not in VALID_TABLES:
         raise HTTPException(status_code=400, detail="Invalid table name")
 
     if is_supabase_available():
         try:
             client = get_supabase()
-            resp = client.table(table_name).select("*").order("id", desc=True).limit(limit).execute()
+            resp = (
+                client.table(table_name).select("*").order("id", desc=True).limit(limit).execute()
+            )
             return resp.data or []
         except Exception as e:
             logger.error("Failed to fetch Supabase table %s: %s. Trying SQLite.", table_name, e)
 
-    # SQLite fallback
     try:
         conn = sqlite3.connect(DB_FILE)
         conn.row_factory = sqlite3.Row
@@ -102,25 +115,25 @@ async def get_table_data(
         return [dict(r) for r in rows]
     except Exception as e:
         logger.error("Failed to fetch SQLite table %s: %s", table_name, e)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @router.delete("/tables/{table_name}/{row_id}")
 async def delete_table_row(
     table_name: str,
     row_id: int,
-    current_user: dict = Depends(get_current_user)
+    current_user: dict = Depends(require_role("admin")),
 ) -> dict:
-    """
-    Safely delete a single record by integer ID.
-    """
+    """Safely delete a single record by integer ID."""
     if table_name not in VALID_TABLES:
         raise HTTPException(status_code=400, detail="Invalid table name")
 
-    if current_user.get("role") != "admin":
-        raise HTTPException(status_code=403, detail="Administrative privileges required to delete records")
-
-    logger.warning("User %s requested deletion of row %d from table %s", current_user.get("username"), row_id, table_name)
+    logger.warning(
+        "User %s requested deletion of row %d from table %s",
+        current_user.get("username"),
+        row_id,
+        table_name,
+    )
 
     if is_supabase_available():
         try:
@@ -131,13 +144,12 @@ async def delete_table_row(
         except Exception as e:
             logger.error("Failed to delete Supabase row in %s: %s. Trying SQLite.", table_name, e)
 
-    # SQLite fallback
     try:
         conn = sqlite3.connect(DB_FILE)
         c = conn.cursor()
         c.execute(f"DELETE FROM {table_name} WHERE id = ?", (row_id,))
         conn.commit()
-        changes = conn.changes()
+        changes = c.rowcount
         conn.close()
         if changes == 0:
             raise HTTPException(status_code=404, detail="Row not found")
@@ -146,4 +158,4 @@ async def delete_table_row(
         raise
     except Exception as e:
         logger.error("Failed to delete SQLite row in %s: %s", table_name, e)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e

@@ -37,6 +37,32 @@ function floatTo16BitPCM(float32Array: Float32Array): ArrayBuffer {
   return buffer;
 }
 
+function encodeWavBlob(pcmChunks: ArrayBuffer[], sampleRate: number): Blob {
+  const totalPcmBytes = pcmChunks.reduce((acc, buf) => acc + buf.byteLength, 0);
+  const header = new ArrayBuffer(44);
+  const view = new DataView(header);
+  const writeString = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+  writeString(0, "RIFF");
+  view.setUint32(4, 36 + totalPcmBytes, true);
+  writeString(8, "WAVE");
+  writeString(12, "fmt ");
+  view.setUint32(16, 16, true); // PCM fmt chunk size
+  view.setUint16(20, 1, true); // Linear PCM
+  view.setUint16(22, 1, true); // Mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true); // Byte rate
+  view.setUint16(32, 2, true); // Block align
+  view.setUint16(34, 16, true); // Bits per sample
+  writeString(36, "data");
+  view.setUint32(40, totalPcmBytes, true);
+
+  return new Blob([header, ...pcmChunks], { type: "audio/wav" });
+}
+
 function downsampleBuffer(
   buffer: Float32Array,
   inputSampleRate: number,
@@ -134,7 +160,7 @@ export function useAudioRecorder({
           setPermissionState("unknown");
         });
     }
-  }, []);
+  }, [sampleRate]);
 
   const startRecording = useCallback(async () => {
     setError(null);
@@ -258,7 +284,7 @@ export function useAudioRecorder({
       currentBufferLengthRef.current = 0;
     }
 
-    const fullAudioBlob = new Blob(recordedChunksRef.current, { type: "application/octet-stream" });
+    const fullAudioBlob = encodeWavBlob(recordedChunksRef.current, sampleRate);
     recordedChunksRef.current = [];
 
     // Clear intervals
@@ -299,18 +325,18 @@ export function useAudioRecorder({
     setWaveformData(new Array(30).fill(0));
     
     return fullAudioBlob;
-  }, []);
+  }, [sampleRate]);
 
   const pauseRecording = useCallback(() => {
     isPausedRef.current = true;
     setIsPaused(true);
     setWaveformData(new Array(30).fill(0));
-  }, []);
+  }, [sampleRate]);
 
   const resumeRecording = useCallback(() => {
     isPausedRef.current = false;
     setIsPaused(false);
-  }, []);
+  }, [sampleRate]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -323,7 +349,7 @@ export function useAudioRecorder({
       if (streamRef.current)
         streamRef.current.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [sampleRate]);
 
   return {
     isRecording,
