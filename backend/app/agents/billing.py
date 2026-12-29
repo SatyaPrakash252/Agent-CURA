@@ -2,11 +2,10 @@
 Project Cura - Agent C: The Billing Engine.
 
 Extracts ICD-10-CM billing codes and clinical intents from SOAP notes.
-Uses Groq's Llama 3.1 8B model for cost-effective extraction.
+Uses a configurable Groq LLM (defaulting to settings.LLM_MODEL_BILLING).
 """
 
 import asyncio
-import json
 import logging
 
 from langchain_core.output_parsers import JsonOutputParser
@@ -15,7 +14,7 @@ from langchain_groq import ChatGroq
 
 from app.config import get_settings
 from app.models.schemas import BillingCode, ClinicalIntent, SOAPNote
-from app.utils.icd10_lookup import lookup_code, search_codes, validate_code
+from app.utils.icd10_lookup import lookup_code
 
 logger = logging.getLogger(__name__)
 
@@ -74,13 +73,14 @@ class BillingAgent:
     """
 
     def __init__(self) -> None:
-        """Initialize the Billing agent with Groq LLM (8B model)."""
+        """Initialize the Billing agent with Groq LLM from settings."""
         settings = get_settings()
         self._llm = ChatGroq(
             api_key=settings.GROQ_API_KEY,
-            model_name="llama-3.1-8b-instant",
+            model_name=settings.LLM_MODEL_BILLING,
             temperature=0.0,
             max_tokens=1536,
+            request_timeout=settings.LLM_TIMEOUT_SECONDS,
         )
         self._prompt = ChatPromptTemplate.from_messages(
             [
@@ -90,11 +90,9 @@ class BillingAgent:
         )
         self._parser = JsonOutputParser()
         self._chain = self._prompt | self._llm | self._parser
-        self._max_retries = 3
+        self._max_retries = settings.LLM_MAX_RETRIES
 
-    def _validate_and_enrich_codes(
-        self, raw_codes: list[dict]
-    ) -> list[BillingCode]:
+    def _validate_and_enrich_codes(self, raw_codes: list[dict]) -> list[BillingCode]:
         """
         Validate extracted billing codes against the local ICD-10 lookup
         and enrich with canonical descriptions.
@@ -237,7 +235,7 @@ class BillingAgent:
                 error_str = str(e).lower()
 
                 if "rate_limit" in error_str or "429" in error_str or "rate limit" in error_str:
-                    wait_time = (2 ** attempt) * 2
+                    wait_time = (2**attempt) * 2
                     logger.warning(
                         "Groq rate limit hit in Billing (attempt %d/%d), waiting %ds...",
                         attempt + 1,

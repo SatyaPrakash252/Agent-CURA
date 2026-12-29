@@ -1,0 +1,12 @@
+Doctor: Good morning. What brings you into the clinic today?
+Patient: Hi doctor. I have had a really sore throat for the past three days, and it hurts when I swallow.
+Doctor: Have you had a fever, cough, runny nose, or any skin rash?
+Patient: I had a mild fever around 100.4 degrees Fahrenheit last night, and I feel a bit tired, but I do not have a cough or any rash.
+Doctor: Okay. Any difficulty breathing, chest pain, or known drug allergies?
+Patient: No trouble breathing, no chest pain, and no medication allergies that I know of.
+Doctor: Let me take a look at your throat and check your vitals. Your temperature today is 100.2 degrees Fahrenheit, blood pressure is 118 over 76, and pulse is 82. On exam, your throat looks mildly red without white exudates, your tonsils are not enlarged, and there is no swelling in your neck lymph nodes. Your lungs sound clear.
+Patient: Do I need antibiotics for this?
+Doctor: Based on your exam—sore throat, mild fever, no exudates, and clear lungs—this looks like acute viral pharyngitis rather than a bacterial strep infection, so antibiotics are not needed right now.
+Patient: Alright, what should I take for the pain and fever?
+Doctor: Take paracetamol 500 mg by mouth every 8 hours as needed for throat pain or fever, do warm salt water gargles three times a day, and drink plenty of fluids. If your fever persists beyond three more days, worsens, or you develop difficulty breathing or swallowing liquids, come back right away for re-evaluation.
+Patient: Thank you, doctor. I will follow that.
