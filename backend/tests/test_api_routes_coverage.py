@@ -363,6 +363,8 @@ class TestWsAudioHelpersAndControls:
                 assert status_msg["data"]["stt_engine"] == "deepgram"
 
                 tx_msg = ws.receive_json()
+                while tx_msg.get("type") == "ping":
+                    tx_msg = ws.receive_json()
                 assert tx_msg["type"] == "transcript"
                 assert tx_msg["data"]["speaker"] == "Patient"
                 assert tx_msg["data"]["text"] == "Patient has a sore throat"
@@ -370,5 +372,7 @@ class TestWsAudioHelpersAndControls:
                 ws.send_bytes(b"\x01\x02" * 400)
                 ws.send_json({"type": "control", "action": "stop", "patient_id": "PAT-DG"})
                 stopped = ws.receive_json()
+                while stopped.get("type") == "ping":
+                    stopped = ws.receive_json()
                 assert stopped["data"]["status"] == "stopped"
         get_settings.cache_clear()

@@ -149,7 +149,7 @@ async def delete_table_row(
         c = conn.cursor()
         c.execute(f"DELETE FROM {table_name} WHERE id = ?", (row_id,))
         conn.commit()
-        changes = conn.changes()
+        changes = c.rowcount
         conn.close()
         if changes == 0:
             raise HTTPException(status_code=404, detail="Row not found")
