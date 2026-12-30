@@ -71,7 +71,9 @@ async def test_consultation_and_patient_isolation_across_orgs(tenancy_env):
     headers_a = {"Authorization": f"Bearer {token_a}"}
     headers_b = {"Authorization": f"Bearer {token_b}"}
 
-    # Finalize a consultation in Org A
+    from app.worker import process_one_pending_job
+
+    # Finalize a consultation in Org A (202 queued -> worker completes)
     fake_result_a = ConsultationResult(
         session_id="sess-org-a-1",
         patient_id="PAT-A-1",
@@ -81,28 +83,21 @@ async def test_consultation_and_patient_isolation_across_orgs(tenancy_env):
         confidence_score=88.0,
     )
 
-    async def _fake_process_a(
-        transcript, patient_id, session_id, speaker_segments=None, org_id=ORG_A
-    ):
-        await database.save_consultation(session_id, patient_id, fake_result_a, org_id=org_id)
-        return fake_result_a
+    mock_orch = MagicMock()
+    mock_orch.process_consultation = AsyncMock(return_value=fake_result_a)
 
-    with patch("app.api.routes_consultation.Orchestrator") as mock_orch_cls:
-        mock_orch = MagicMock()
-        mock_orch.process_consultation = AsyncMock(side_effect=_fake_process_a)
-        mock_orch_cls.return_value = mock_orch
-
-        fin_a = client.post(
-            "/api/v1/consultation/finalize",
-            headers=headers_a,
-            json={
-                "session_id": "sess-org-a-1",
-                "patient_id": "PAT-A-1",
-                "transcript": "Doctor: Hello",
-                "patient_name": "Synthetic A",
-            },
-        )
-        assert fin_a.status_code == 200
+    fin_a = client.post(
+        "/api/v1/consultation/finalize",
+        headers=headers_a,
+        json={
+            "session_id": "sess-org-a-1",
+            "patient_id": "PAT-A-1",
+            "transcript": "Doctor: Hello",
+            "patient_name": "Synthetic A",
+        },
+    )
+    assert fin_a.status_code == 202
+    assert await process_one_pending_job(orchestrator_factory=lambda: mock_orch) is True
 
     # Save a second consultation directly in Org B
     fake_result_b = ConsultationResult(

@@ -16,6 +16,17 @@ from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
 from sqlalchemy import create_engine, text
 
+from app.core.retry import llm_circuit_breaker
+
+
+@pytest.fixture(autouse=True)
+def _isolate_resilience_and_worker(monkeypatch):
+    """Keep circuit breaker clean and prevent unintended background polling in unit tests."""
+    llm_circuit_breaker.reset()
+    monkeypatch.setenv("WORKER_ENABLED", "false")
+    yield
+    llm_circuit_breaker.reset()
+
 
 @pytest.fixture(scope="session")
 def event_loop():
@@ -183,6 +194,7 @@ def postgres_db(monkeypatch, migrated_postgres_url):
                     public.fhir_transmissions,
                     public.audio_recordings,
                     public.audit_log,
+                    public.jobs,
                     public.consultations,
                     public.patients,
                     public.users

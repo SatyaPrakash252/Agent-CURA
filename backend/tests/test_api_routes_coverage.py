@@ -11,7 +11,6 @@ from fastapi.testclient import TestClient
 from app.config import get_settings
 from app.core.errors import DatabaseUnavailable
 from app.middleware.auth import create_access_token
-from app.models.schemas import BillingCode, ConsultationResult, SOAPNote
 
 
 @pytest.fixture
@@ -69,42 +68,40 @@ class TestConsultationRoutes:
         )
         assert resp.status_code == 400
 
-    @patch("app.api.routes_consultation.Orchestrator")
-    @patch("app.api.routes_consultation.create_patient", new_callable=AsyncMock)
-    @patch("app.api.routes_consultation.get_patient", new_callable=AsyncMock)
-    def test_finalize_success_and_error(
-        self, mock_get_patient, mock_create_patient, mock_orch_cls, mock_get_user, api_client
-    ):
+    @patch("app.api.routes_consultation.enqueue_consultation_job", new_callable=AsyncMock)
+    def test_finalize_success_and_error(self, mock_enqueue, mock_get_user, api_client):
         mock_get_user.return_value = {"username": "dr_cov", "role": "doctor", "is_active": True}
-        mock_get_patient.return_value = None
-        mock_create_patient.return_value = {"patient_id": "PAT-1"}
-
-        expected = ConsultationResult(
-            session_id="s-ok",
-            patient_id="PAT-1",
-            soap=SOAPNote(subjective="S", objective="O", assessment="A", plan="P"),
-            billing_codes=[BillingCode(code="J02.9", description="Acute pharyngitis")],
-        )
-        orch_instance = MagicMock()
-        orch_instance.process_consultation = AsyncMock(return_value=expected)
-        mock_orch_cls.return_value = orch_instance
+        mock_enqueue.return_value = {
+            "job_id": 42,
+            "session_id": "s-ok",
+            "status": "queued",
+            "deduplicated": False,
+        }
 
         resp = api_client.post(
             "/api/v1/consultation/finalize",
-            headers=_headers(),
+            headers={**_headers(), "Idempotency-Key": "idem-cov-1"},
             json={"session_id": "s-ok", "patient_id": "PAT-1", "transcript": "Doctor: Hi"},
         )
-        assert resp.status_code == 200
-        assert resp.json()["session_id"] == "s-ok"
-        mock_create_patient.assert_awaited_once()
+        assert resp.status_code == 202
+        body = resp.json()
+        assert body["job_id"] == 42
+        assert body["session_id"] == "s-ok"
+        assert body["status"] == "queued"
+        assert body["status_url"] == "/api/v1/consultation/s-ok"
+        mock_enqueue.assert_awaited_once()
 
-        orch_instance.process_consultation = AsyncMock(side_effect=RuntimeError("boom"))
+        mock_enqueue.side_effect = RuntimeError("internal-secret-db-stacktrace")
         err_resp = api_client.post(
             "/api/v1/consultation/finalize",
             headers=_headers(),
             json={"session_id": "s-fail", "patient_id": "PAT-1", "transcript": "Doctor: Hi"},
         )
         assert err_resp.status_code == 500
+        err_body = err_resp.json()
+        assert err_body["detail"] == "Consultation processing failed"
+        assert err_body.get("request_id")
+        assert "internal-secret-db-stacktrace" not in err_resp.text
 
     @patch("app.api.routes_consultation.get_consultation", new_callable=AsyncMock)
     def test_get_consultation_and_fhir_branches(self, mock_get_consult, mock_get_user, api_client):
