@@ -46,6 +46,7 @@ VALID_TABLES: tuple[str, ...] = (
     "refresh_tokens",
     "audit_log",
     "fhir_transmissions",
+    "jobs",
 )
 
 
