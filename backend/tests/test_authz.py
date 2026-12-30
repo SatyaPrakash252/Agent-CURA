@@ -47,8 +47,7 @@ def _build_test_client(monkeypatch, app_env: str = "test"):
         patch("app.services.transcriber.load_model"),
         patch("app.services.transcriber.is_model_loaded", return_value=True),
         patch("app.middleware.auth.bootstrap_admin_user", new_callable=AsyncMock),
-        patch("app.models.database.init_db"),
-        patch("app.models.database.sync_sqlite_to_supabase", new_callable=AsyncMock),
+        patch("app.models.database.check_db_connection", new_callable=AsyncMock, return_value=True),
     ):
         from app.main import create_app
 
@@ -176,11 +175,12 @@ def test_clinician_cannot_access_admin_database_routes(mock_get_user, test_app):
 
 
 @patch("app.middleware.auth.get_user_by_username", new_callable=AsyncMock)
-@patch("app.api.routes_database.is_supabase_available", return_value=False)
-@patch("app.api.routes_database._get_sqlite_row_count", return_value=0)
-def test_admin_can_access_database_routes_in_non_production(
-    _mock_count, _mock_supa, mock_get_user, test_app
-):
+@patch(
+    "app.api.routes_database.get_table_row_counts",
+    new_callable=AsyncMock,
+    return_value={"patients": 0},
+)
+def test_admin_can_access_database_routes_in_non_production(_mock_counts, mock_get_user, test_app):
     mock_get_user.return_value = {"username": "admin", "role": "admin", "is_active": True}
     token = create_access_token({"sub": "admin", "role": "admin"})
     headers = {"Authorization": f"Bearer {token}"}

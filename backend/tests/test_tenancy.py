@@ -3,11 +3,11 @@ Tests for Phase 2 multi-tenant org_id isolation across consultations, patients,
 FHIR transmissions, dashboard stats, and clinical audit logging.
 """
 
-import sqlite3
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app.config import get_settings
 from app.middleware.auth import create_access_token, hash_password
@@ -18,9 +18,10 @@ ORG_B = "22222222-2222-2222-2222-222222222222"
 
 
 @pytest.fixture
-def tenancy_env(monkeypatch, tmp_path):
-    db_file = tmp_path / "tenancy.db"
+def tenancy_env(monkeypatch, postgres_db):
+    db_url, pg_engine = postgres_db
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
     monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
@@ -33,25 +34,21 @@ def tenancy_env(monkeypatch, tmp_path):
 
     from app.models import database
 
-    monkeypatch.setattr(database, "DB_FILE", str(db_file))
-    monkeypatch.setattr(database, "_local_db_initialized", False)
-
     with (
         patch("app.services.transcriber.load_model"),
         patch("app.services.transcriber.is_model_loaded", return_value=True),
-        patch("app.models.database.is_supabase_available", return_value=False),
     ):
         from app.main import create_app
 
         with TestClient(create_app()) as client:
-            yield client, db_file, database
+            yield client, pg_engine, database
 
     get_settings.cache_clear()
 
 
 @pytest.mark.asyncio
 async def test_consultation_and_patient_isolation_across_orgs(tenancy_env):
-    client, db_file, database = tenancy_env
+    client, pg_engine, database = tenancy_env
 
     # Create one user in Org A and one user in Org B
     await database.create_user(
@@ -147,11 +144,10 @@ async def test_consultation_and_patient_isolation_across_orgs(tenancy_env):
     assert stats_a["today_sessions"] == 1
 
     # Audit log recorded finalize and read for doc_a
-    conn = sqlite3.connect(db_file)
-    audits = conn.execute(
-        "SELECT action, resource_id FROM audit_log WHERE username = ?",
-        ("doc_a",),
-    ).fetchall()
-    conn.close()
+    with pg_engine.connect() as conn:
+        audits = conn.execute(
+            text("SELECT action, resource_id FROM public.audit_log WHERE username = :u"),
+            {"u": "doc_a"},
+        ).fetchall()
     assert ("consultation_finalize", "sess-org-a-1") in audits
     assert ("consultation_read", "sess-org-a-1") in audits

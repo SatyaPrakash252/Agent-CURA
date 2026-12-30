@@ -5,11 +5,16 @@ Provides pytest fixtures for mocking external services (Groq LLM, Supabase)
 and creating test clients.
 """
 
-import pytest
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+import os
+import urllib.parse
+from pathlib import Path
+from unittest.mock import MagicMock, patch
 
-from fastapi.testclient import TestClient
+import pytest
+from alembic import command as alembic_command
+from alembic.config import Config as AlembicConfig
+from sqlalchemy import create_engine, text
 
 
 @pytest.fixture(scope="session")
@@ -106,9 +111,88 @@ Doctor: Try to rest and come back if it doesn't improve in a week.
 def sample_soap():
     """Sample SOAP note for testing."""
     from app.models.schemas import SOAPNote
+
     return SOAPNote(
         subjective="Patient reports persistent headache for 3 days, bilateral, pressure-like quality. Denies nausea, vomiting, photophobia.",
         objective="BP 120/80, Temp 98.6F. No focal neurological deficits.",
         assessment="Tension-type headache, likely stress-related.",
         plan="Prescribe ibuprofen 400mg TID for 5 days. Rest advised. Follow-up in 1 week if symptoms persist.",
     )
+
+
+_LOCAL_PG_DEFAULT = "postgresql://postgres:postgres@localhost:5432/cura"
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "db"}
+
+
+def resolve_local_postgres_url() -> str:
+    """Resolve a safe local/CI PostgreSQL URL for tests (never touches remote cloud DBs)."""
+    explicit = (os.getenv("TEST_DATABASE_URL") or "").strip()
+    if explicit:
+        return explicit
+    env_db = (os.getenv("DATABASE_URL") or "").strip()
+    if env_db:
+        parsed = urllib.parse.urlparse(env_db)
+        if (parsed.hostname or "").lower() in _LOCAL_HOSTS:
+            return env_db
+    return _LOCAL_PG_DEFAULT
+
+
+def _sqlalchemy_pg_url(raw_url: str) -> str:
+    cleaned = raw_url.strip()
+    if cleaned.startswith("postgres://"):
+        cleaned = "postgresql://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        cleaned = "postgresql+psycopg2://" + cleaned[len("postgresql://") :]
+    return cleaned
+
+
+@pytest.fixture(scope="session")
+def migrated_postgres_url() -> str:
+    """Ensure local/CI PostgreSQL schema is upgraded to Alembic head once per session."""
+    url = resolve_local_postgres_url()
+    alembic_ini = Path(__file__).resolve().parent.parent / "alembic.ini"
+    cfg = AlembicConfig(str(alembic_ini))
+    with patch.dict(os.environ, {"DIRECT_URL": url, "DATABASE_URL": url}, clear=False):
+        alembic_command.upgrade(cfg, "head")
+    return url
+
+
+@pytest.fixture
+def postgres_db(monkeypatch, migrated_postgres_url):
+    """Configure app Settings to use local/CI Postgres and reset all tables before each test."""
+    from app.config import get_settings
+    from app.models import database
+
+    monkeypatch.setenv("DATABASE_URL", migrated_postgres_url)
+    monkeypatch.setenv("DIRECT_URL", migrated_postgres_url)
+    get_settings.cache_clear()
+    database.reset_engine()
+
+    engine = create_engine(_sqlalchemy_pg_url(migrated_postgres_url), future=True)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+                TRUNCATE TABLE
+                    public.billing_codes,
+                    public.clinical_intents,
+                    public.safety_flags,
+                    public.speaker_segments,
+                    public.consultation_notes,
+                    public.refresh_tokens,
+                    public.fhir_transmissions,
+                    public.audio_recordings,
+                    public.audit_log,
+                    public.consultations,
+                    public.patients,
+                    public.users
+                RESTART IDENTITY CASCADE
+                """
+            )
+        )
+
+    yield migrated_postgres_url, engine
+
+    database.reset_engine()
+    engine.dispose()
+    get_settings.cache_clear()
