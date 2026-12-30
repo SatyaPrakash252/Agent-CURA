@@ -4,7 +4,18 @@ Project Cura - Pydantic v2 Data Models.
 Defines all request/response schemas used across the application.
 """
 
+from enum import StrEnum
+
 from pydantic import BaseModel
+
+
+class FailureReason(StrEnum):
+    """Allowed failure codes when a consultation cannot be finalized."""
+
+    llm_unavailable = "llm_unavailable"
+    llm_timeout = "llm_timeout"
+    invalid_model_output = "invalid_model_output"
+    transcription_empty = "transcription_empty"
 
 
 class SOAPNote(BaseModel):
@@ -63,7 +74,9 @@ class ConsultationResult(BaseModel):
 
     session_id: str
     patient_id: str
-    soap: SOAPNote
+    status: str = "succeeded"
+    failure_reason: FailureReason | None = None
+    soap: SOAPNote | None = None
     billing_codes: list[BillingCode] = []
     intents: list[ClinicalIntent] = []
     safety_flags: list[SafetyFlag] = []
@@ -73,6 +86,15 @@ class ConsultationResult(BaseModel):
     fhir_bundle: dict | None = None
     confidence_score: float = 0.0
     created_at: str = ""
+
+
+class ConsultationJobAccepted(BaseModel):
+    """Response returned with HTTP 202 when consultation processing is queued."""
+
+    job_id: int
+    session_id: str
+    status: str = "queued"
+    status_url: str
 
 
 class PatientCreate(BaseModel):

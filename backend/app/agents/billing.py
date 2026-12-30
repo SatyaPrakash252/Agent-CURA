@@ -5,7 +5,6 @@ Extracts ICD-10-CM billing codes and clinical intents from SOAP notes.
 Uses a configurable Groq LLM (defaulting to settings.LLM_MODEL_BILLING).
 """
 
-import asyncio
 import logging
 
 from langchain_core.output_parsers import JsonOutputParser
@@ -13,6 +12,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
 
 from app.config import get_settings
+from app.core.errors import AppError, LLMInvalidOutput
+from app.core.retry import call_llm_with_resilience
 from app.models.schemas import BillingCode, ClinicalIntent, SOAPNote
 from app.utils.icd10_lookup import lookup_code
 
@@ -91,6 +92,7 @@ class BillingAgent:
         self._parser = JsonOutputParser()
         self._chain = self._prompt | self._llm | self._parser
         self._max_retries = settings.LLM_MAX_RETRIES
+        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
 
     def _validate_and_enrich_codes(self, raw_codes: list[dict]) -> list[BillingCode]:
         """
@@ -184,77 +186,52 @@ class BillingAgent:
         """
         Extract billing codes and clinical intents from a SOAP note.
 
-        Args:
-            soap: The SOAPNote to analyze.
-
-        Returns:
-            Dict with keys:
-                - billing_codes: list[BillingCode]
-                - intents: list[ClinicalIntent]
+        Returns empty billing/intents with typed `error` on upstream failure.
         """
         if not soap.assessment and not soap.plan:
             logger.warning("Empty assessment and plan - no billing codes to extract")
             return {
                 "billing_codes": [],
                 "intents": [],
+                "error": None,
             }
 
-        last_error: Exception | None = None
-        for attempt in range(self._max_retries):
-            try:
-                result = await self._chain.ainvoke(
-                    {
-                        "subjective": soap.subjective,
-                        "objective": soap.objective,
-                        "assessment": soap.assessment,
-                        "plan": soap.plan,
-                    }
-                )
-
-                # Validate and enrich billing codes
-                raw_codes = result.get("billing_codes", [])
-                billing_codes = self._validate_and_enrich_codes(raw_codes)
-
-                # Parse intents
-                raw_intents = result.get("intents", [])
-                intents = self._parse_intents(raw_intents)
-
-                logger.info(
-                    "Billing extracted: %d codes, %d intents (attempt %d)",
-                    len(billing_codes),
-                    len(intents),
-                    attempt + 1,
-                )
-                return {
-                    "billing_codes": billing_codes,
-                    "intents": intents,
+        async def _invoke() -> dict:
+            raw = await self._chain.ainvoke(
+                {
+                    "subjective": soap.subjective,
+                    "objective": soap.objective,
+                    "assessment": soap.assessment,
+                    "plan": soap.plan,
                 }
+            )
+            if not isinstance(raw, dict):
+                raise LLMInvalidOutput("Billing output must be a JSON object")
+            return raw
 
-            except Exception as e:
-                last_error = e
-                error_str = str(e).lower()
+        try:
+            result = await call_llm_with_resilience(
+                _invoke,
+                attempts=self._max_retries,
+                timeout_seconds=self._timeout_seconds,
+            )
+            billing_codes = self._validate_and_enrich_codes(result.get("billing_codes", []))
+            intents = self._parse_intents(result.get("intents", []))
 
-                if "rate_limit" in error_str or "429" in error_str or "rate limit" in error_str:
-                    wait_time = (2**attempt) * 2
-                    logger.warning(
-                        "Groq rate limit hit in Billing (attempt %d/%d), waiting %ds...",
-                        attempt + 1,
-                        self._max_retries,
-                        wait_time,
-                    )
-                    await asyncio.sleep(wait_time)
-                else:
-                    logger.error(
-                        "Billing agent error (attempt %d/%d): %s",
-                        attempt + 1,
-                        self._max_retries,
-                        e,
-                    )
-                    if attempt < self._max_retries - 1:
-                        await asyncio.sleep(1)
-
-        logger.error("Billing agent failed after %d attempts: %s", self._max_retries, last_error)
-        return {
-            "billing_codes": [],
-            "intents": [],
-        }
+            logger.info(
+                "Billing extracted: %d codes, %d intents",
+                len(billing_codes),
+                len(intents),
+            )
+            return {
+                "billing_codes": billing_codes,
+                "intents": intents,
+                "error": None,
+            }
+        except AppError as err:
+            logger.error("Billing agent failed (%s): %s", err.code, err)
+            return {
+                "billing_codes": [],
+                "intents": [],
+                "error": err,
+            }

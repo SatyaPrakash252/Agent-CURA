@@ -6,7 +6,6 @@ Groq LLM (defaulting to settings.LLM_MODEL_REFINER).
 Determines clinical roles (Doctor vs Patient) based on the dialogue context.
 """
 
-import asyncio
 import logging
 
 from langchain_core.output_parsers import JsonOutputParser
@@ -14,6 +13,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
 
 from app.config import get_settings
+from app.core.errors import AppError, LLMInvalidOutput
+from app.core.retry import call_llm_with_resilience
 from app.models.schemas import SpeakerSegment
 
 logger = logging.getLogger(__name__)
@@ -78,84 +79,42 @@ class DiarizerRefinerAgent:
         self._parser = JsonOutputParser()
         self._chain = self._prompt | self._llm | self._parser
         self._max_retries = settings.LLM_MAX_RETRIES
+        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
 
     async def refine_segments(self, segments: list[SpeakerSegment]) -> list[SpeakerSegment]:
-        """
-        Refine the speaker labels for a list of segments.
-
-        Args:
-            segments: List of SpeakerSegment objects.
-
-        Returns:
-            List of SpeakerSegment objects with corrected speaker labels.
-        """
+        """Refine speaker labels for dialogue segments; falls back to input labels on error."""
         if not segments:
             return []
 
-        # Format segments for the LLM prompt
-        turns_text = []
-        for idx, seg in enumerate(segments):
-            turns_text.append(f'{idx}. {seg.speaker}: "{seg.text}"')
-        turns_payload = "\n".join(turns_text)
-
-        last_error: Exception | None = None
-        for attempt in range(self._max_retries):
-            try:
-                result = await self._chain.ainvoke({"turns": turns_payload})
-                speakers = result.get("speakers", [])
-
-                if len(speakers) == len(segments):
-                    refined_segments = []
-                    for idx, seg in enumerate(segments):
-                        refined_segments.append(
-                            SpeakerSegment(
-                                speaker=speakers[idx],
-                                text=seg.text,
-                                start_time=seg.start_time,
-                                end_time=seg.end_time,
-                            )
-                        )
-                    logger.info(
-                        "DiarizerRefiner refined %d segments successfully (attempt %d)",
-                        len(refined_segments),
-                        attempt + 1,
-                    )
-                    return refined_segments
-                else:
-                    logger.warning(
-                        "DiarizerRefiner output length mismatch: got %d, expected %d. Retrying...",
-                        len(speakers),
-                        len(segments),
-                    )
-                    raise ValueError("Length mismatch between input and output speaker labels")
-
-            except Exception as e:
-                last_error = e
-                error_str = str(e).lower()
-
-                if "rate_limit" in error_str or "429" in error_str or "rate limit" in error_str:
-                    wait_time = (2**attempt) * 2
-                    logger.warning(
-                        "Groq rate limit hit in DiarizerRefiner (attempt %d/%d), waiting %ds...",
-                        attempt + 1,
-                        self._max_retries,
-                        wait_time,
-                    )
-                    await asyncio.sleep(wait_time)
-                else:
-                    logger.error(
-                        "DiarizerRefiner agent error (attempt %d/%d): %s",
-                        attempt + 1,
-                        self._max_retries,
-                        e,
-                    )
-                    if attempt < self._max_retries - 1:
-                        await asyncio.sleep(1)
-
-        # On failure, return original segments with alternating doctor/patient as fallback
-        logger.error(
-            "DiarizerRefiner agent failed after %d attempts: %s. Using original segments.",
-            self._max_retries,
-            last_error,
+        turns_payload = "\n".join(
+            f'{idx}. {seg.speaker}: "{seg.text}"' for idx, seg in enumerate(segments)
         )
-        return segments
+
+        async def _invoke() -> list[SpeakerSegment]:
+            result = await self._chain.ainvoke({"turns": turns_payload})
+            if not isinstance(result, dict):
+                raise LLMInvalidOutput("DiarizerRefiner output must be a JSON object")
+            speakers = result.get("speakers", [])
+            if not isinstance(speakers, list) or len(speakers) != len(segments):
+                raise LLMInvalidOutput("Speaker label count mismatch")
+            return [
+                SpeakerSegment(
+                    speaker=speakers[idx],
+                    text=seg.text,
+                    start_time=seg.start_time,
+                    end_time=seg.end_time,
+                )
+                for idx, seg in enumerate(segments)
+            ]
+
+        try:
+            refined_segments = await call_llm_with_resilience(
+                _invoke,
+                attempts=self._max_retries,
+                timeout_seconds=self._timeout_seconds,
+            )
+            logger.info("DiarizerRefiner refined %d segments successfully", len(refined_segments))
+            return refined_segments
+        except AppError as err:
+            logger.error("DiarizerRefiner failed (%s): %s. Using original segments.", err.code, err)
+            return segments

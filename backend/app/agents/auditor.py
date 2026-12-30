@@ -5,7 +5,6 @@ Audits SOAP notes for clinical accuracy, safety, and completeness.
 Uses a configurable Groq LLM (defaulting to settings.LLM_MODEL_AUDITOR).
 """
 
-import asyncio
 import logging
 
 from langchain_core.output_parsers import JsonOutputParser
@@ -13,6 +12,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
 
 from app.config import get_settings
+from app.core.errors import AppError, LLMInvalidOutput, TranscriptionEmpty
+from app.core.retry import call_llm_with_resilience
 from app.models.schemas import SafetyFlag, SOAPNote
 
 logger = logging.getLogger(__name__)
@@ -98,112 +99,79 @@ class AuditorAgent:
         self._parser = JsonOutputParser()
         self._chain = self._prompt | self._llm | self._parser
         self._max_retries = settings.LLM_MAX_RETRIES
+        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
 
     async def audit_soap(self, soap: SOAPNote, transcript: str) -> dict:
         """
         Audit a SOAP note against the original transcript.
 
-        Args:
-            soap: The SOAPNote to audit.
-            transcript: The original consultation transcript.
-
-        Returns:
-            Dict with keys:
-                - safety_flags: list[SafetyFlag]
-                - confidence_score: float (0-100)
-                - corrections: dict with optional corrected SOAP sections
+        Never injects upstream exception text into clinical fields.
         """
         if not transcript or not transcript.strip():
             logger.warning("Empty transcript provided to Auditor agent")
             return {
-                "safety_flags": [
-                    SafetyFlag(
-                        level="WARNING",
-                        message="No transcript available for audit comparison.",
-                        requires_review=True,
-                    )
-                ],
+                "safety_flags": [],
                 "confidence_score": 0.0,
                 "corrections": {},
+                "error": TranscriptionEmpty("No transcript available for audit comparison"),
             }
 
-        last_error: Exception | None = None
-        for attempt in range(self._max_retries):
-            try:
-                result = await self._chain.ainvoke(
-                    {
-                        "subjective": soap.subjective,
-                        "objective": soap.objective,
-                        "assessment": soap.assessment,
-                        "plan": soap.plan,
-                        "transcript": transcript,
-                    }
-                )
-
-                # Parse safety flags
-                raw_flags = result.get("safety_flags", [])
-                safety_flags: list[SafetyFlag] = []
-                for flag_data in raw_flags:
-                    if isinstance(flag_data, dict):
-                        safety_flags.append(
-                            SafetyFlag(
-                                level=flag_data.get("level", "INFO"),
-                                message=flag_data.get("message", ""),
-                                requires_review=flag_data.get("requires_review", False),
-                            )
-                        )
-
-                confidence_score = float(result.get("confidence_score", 50.0))
-                confidence_score = max(0.0, min(100.0, confidence_score))
-
-                corrections = result.get("corrections", {})
-                if not isinstance(corrections, dict):
-                    corrections = {}
-
-                logger.info(
-                    "Auditor completed: confidence=%.1f, flags=%d (attempt %d)",
-                    confidence_score,
-                    len(safety_flags),
-                    attempt + 1,
-                )
-                return {
-                    "safety_flags": safety_flags,
-                    "confidence_score": confidence_score,
-                    "corrections": corrections,
+        async def _invoke() -> dict:
+            raw = await self._chain.ainvoke(
+                {
+                    "subjective": soap.subjective,
+                    "objective": soap.objective,
+                    "assessment": soap.assessment,
+                    "plan": soap.plan,
+                    "transcript": transcript,
                 }
+            )
+            if not isinstance(raw, dict):
+                raise LLMInvalidOutput("Auditor output must be a JSON object")
+            return raw
 
-            except Exception as e:
-                last_error = e
-                error_str = str(e).lower()
+        try:
+            result = await call_llm_with_resilience(
+                _invoke,
+                attempts=self._max_retries,
+                timeout_seconds=self._timeout_seconds,
+            )
 
-                if "rate_limit" in error_str or "429" in error_str or "rate limit" in error_str:
-                    wait_time = (2**attempt) * 2
-                    logger.warning(
-                        "Groq rate limit hit in Auditor (attempt %d/%d), waiting %ds...",
-                        attempt + 1,
-                        self._max_retries,
-                        wait_time,
+            raw_flags = result.get("safety_flags", [])
+            safety_flags: list[SafetyFlag] = []
+            for flag_data in raw_flags:
+                if isinstance(flag_data, dict):
+                    safety_flags.append(
+                        SafetyFlag(
+                            level=flag_data.get("level", "INFO"),
+                            message=flag_data.get("message", ""),
+                            requires_review=flag_data.get("requires_review", False),
+                        )
                     )
-                    await asyncio.sleep(wait_time)
-                else:
-                    logger.error(
-                        "Auditor agent error (attempt %d/%d): %s",
-                        attempt + 1,
-                        self._max_retries,
-                        e,
-                    )
-                    if attempt < self._max_retries - 1:
-                        await asyncio.sleep(1)
 
-        logger.error("Auditor agent failed after %d attempts: %s", self._max_retries, last_error)
-        return {
-            "safety_flags": [
-                SafetyFlag(
-                    level="WARNING",
-                    message=f"Audit could not be completed: {last_error}",
-                    requires_review=True,
-                )
-            ],
-            "confidence_score": 0.0,
-            "corrections": {},
-        }
+            confidence_score = float(result.get("confidence_score", 50.0))
+            confidence_score = max(0.0, min(100.0, confidence_score))
+
+            corrections = result.get("corrections", {})
+            if not isinstance(corrections, dict):
+                corrections = {}
+
+            logger.info(
+                "Auditor completed: confidence=%.1f, flags=%d",
+                confidence_score,
+                len(safety_flags),
+            )
+            return {
+                "safety_flags": safety_flags,
+                "confidence_score": confidence_score,
+                "corrections": corrections,
+                "error": None,
+            }
+        except AppError as err:
+            logger.error("Auditor agent failed (%s): %s", err.code, err)
+            return {
+                "safety_flags": [],
+                "confidence_score": 0.0,
+                "corrections": {},
+                "error": err,
+            }

@@ -1,8 +1,9 @@
 """
 Project Cura - Multi-Agent Orchestrator.
 
-Coordinates the Scribe, Auditor, and Billing agents in sequence,
-with error recovery and timing instrumentation.
+Coordinates the Scribe, Auditor, and Billing agents in sequence, returning a
+typed failure result when Scribe fails rather than writing error messages into
+clinical fields.
 """
 
 import logging
@@ -15,12 +16,19 @@ from app.agents.billing import BillingAgent
 from app.agents.diarizer_refiner import DiarizerRefinerAgent
 from app.agents.scribe import ScribeAgent
 from app.config import DEFAULT_ORG_ID, get_settings
-from app.core.errors import DatabaseUnavailable
+from app.core.errors import (
+    DatabaseUnavailable,
+    LLMInvalidOutput,
+    LLMTimeout,
+    TranscriptionEmpty,
+    classify_llm_error,
+)
 from app.models.database import save_consultation
 from app.models.schemas import (
     BillingCode,
     ClinicalIntent,
     ConsultationResult,
+    FailureReason,
     SafetyFlag,
     SOAPNote,
     SpeakerSegment,
@@ -37,14 +45,26 @@ from app.services.safety import CuraSafety
 logger = logging.getLogger(__name__)
 
 
+def _map_error_to_failure_reason(err: Exception) -> FailureReason:
+    """Map an exception into one of the bounded FailureReason enum values."""
+    classified = classify_llm_error(err)
+    if isinstance(classified, TranscriptionEmpty):
+        return FailureReason.transcription_empty
+    if isinstance(classified, LLMTimeout):
+        return FailureReason.llm_timeout
+    if isinstance(classified, LLMInvalidOutput):
+        return FailureReason.invalid_model_output
+    return FailureReason.llm_unavailable
+
+
 class Orchestrator:
     """
     Multi-agent coordinator that runs Scribe -> Auditor -> Billing
-    in sequence with error recovery and timing instrumentation.
+    in sequence with explicit failure states and timing instrumentation.
     """
 
     def __init__(self) -> None:
-        """Initialize the orchestrator with all three agents and the safety service."""
+        """Initialize the orchestrator with all agents and the safety service."""
         self._scribe = ScribeAgent()
         self._auditor = AuditorAgent()
         self._billing = BillingAgent()
@@ -58,32 +78,36 @@ class Orchestrator:
         session_id: str,
         speaker_segments: list[SpeakerSegment] | None = None,
         org_id: str = DEFAULT_ORG_ID,
+        save_to_db: bool = True,
     ) -> ConsultationResult:
         """
         Process a complete consultation through the multi-agent pipeline.
 
-        Pipeline: Scribe (SOAP) -> Auditor (validation) -> Billing (codes).
-        Each agent failure is handled gracefully with partial results.
-
-        Args:
-            transcript: Raw consultation transcript text.
-            patient_id: Patient identifier.
-            session_id: Session identifier (auto-generated if empty).
-            speaker_segments: Optional pre-computed speaker segments.
-
-        Returns:
-            Complete ConsultationResult with all available data.
+        When the Scribe fails, returns `status="failed"` with `soap=None`, a bounded
+        `failure_reason`, and the transcript — never error strings inside clinical notes.
         """
         if not session_id:
             session_id = str(uuid4())
 
         total_start = time.monotonic()
-        soap = SOAPNote()
-        billing_codes: list[BillingCode] = []
-        intents: list[ClinicalIntent] = []
-        safety_flags: list[SafetyFlag] = []
-        confidence_score: float = 0.0
-        fhir_bundle: dict | None = None
+        segments = speaker_segments or []
+        created_at = datetime.now(UTC).isoformat()
+
+        if not transcript or not transcript.strip():
+            failed_result = ConsultationResult(
+                session_id=session_id,
+                patient_id=patient_id,
+                status="failed",
+                failure_reason=FailureReason.transcription_empty,
+                soap=None,
+                speaker_segments=segments,
+                raw_transcript=transcript or "",
+                redacted_transcript="",
+                created_at=created_at,
+            )
+            if save_to_db:
+                await save_consultation(session_id, patient_id, failed_result, org_id=org_id)
+            return failed_result
 
         # --- Stage 0: Speaker Diarization Refinement ---
         settings = get_settings()
@@ -91,10 +115,10 @@ class Orchestrator:
             settings.DEEPGRAM_API_KEY and len(settings.DEEPGRAM_API_KEY.strip()) > 0
         )
 
-        if speaker_segments:
+        if segments:
             if has_deepgram:
                 logger.info(
-                    "[%s] Stage 0: Skipping Speaker Diarization Refinement (Deepgram native diarization active)",
+                    "[%s] Stage 0: Skipping Speaker Diarization Refinement (Deepgram active)",
                     session_id,
                 )
             else:
@@ -102,78 +126,117 @@ class Orchestrator:
                     logger.info(
                         "[%s] Stage 0: Running Speaker Diarization Refinement...", session_id
                     )
-                    speaker_segments = await self._refiner.refine_segments(speaker_segments)
-                    # Re-generate the transcript with the corrected speaker labels
-                    transcript = "\n".join(
-                        [f"{seg.speaker}: {seg.text}" for seg in speaker_segments]
-                    )
-                except Exception as e:
-                    logger.error("[%s] Speaker Diarization Refinement failed: %s", session_id, e)
+                    segments = await self._refiner.refine_segments(segments)
+                    transcript = "\n".join(f"{seg.speaker}: {seg.text}" for seg in segments)
+                except Exception as exc:
+                    logger.error("[%s] Speaker Diarization Refinement failed: %s", session_id, exc)
+
+        redacted_transcript = self._safety.redact_pii(transcript)
 
         # --- Stage 1: Scribe Agent (SOAP Note Generation) ---
         logger.info("[%s] Stage 1: Running Scribe agent...", session_id)
         stage_start = time.monotonic()
+        scribe_error: Exception | None = None
+        soap: SOAPNote | None = None
+        detected_language = "unknown"
+
         try:
             scribe_result = await self._scribe.generate_soap(transcript)
-            soap = scribe_result.get("soap", SOAPNote())
+            soap = scribe_result.get("soap")
+            scribe_error = scribe_result.get("error")
             detected_language = scribe_result.get("detected_language", "unknown")
-            elapsed = time.monotonic() - stage_start
-            logger.info(
-                "[%s] Scribe completed in %.2fs (language: %s)",
+        except Exception as exc:
+            scribe_error = exc
+
+        elapsed = time.monotonic() - stage_start
+        if scribe_error is not None or soap is None:
+            reason = _map_error_to_failure_reason(scribe_error or RuntimeError("scribe_failed"))
+            logger.error(
+                "[%s] Scribe failed after %.2fs (reason=%s): %s",
                 session_id,
                 elapsed,
-                detected_language,
+                reason.value,
+                scribe_error,
             )
-        except Exception as e:
-            elapsed = time.monotonic() - stage_start
-            logger.error("[%s] Scribe failed after %.2fs: %s", session_id, elapsed, e)
-            safety_flags.append(
-                SafetyFlag(
-                    level="CRITICAL",
-                    message=f"SOAP note generation failed: {e}",
-                    requires_review=True,
-                )
+            failed_result = ConsultationResult(
+                session_id=session_id,
+                patient_id=patient_id,
+                status="failed",
+                failure_reason=reason,
+                soap=None,
+                billing_codes=[],
+                intents=[],
+                safety_flags=[],
+                speaker_segments=segments,
+                raw_transcript=transcript,
+                redacted_transcript=redacted_transcript,
+                fhir_bundle=None,
+                confidence_score=0.0,
+                created_at=created_at,
             )
+            if save_to_db:
+                try:
+                    await save_consultation(session_id, patient_id, failed_result, org_id=org_id)
+                except DatabaseUnavailable:
+                    raise
+                except Exception as db_exc:
+                    logger.error(
+                        "[%s] Failed to persist failed consultation: %s", session_id, db_exc
+                    )
+            return failed_result
+
+        logger.info(
+            "[%s] Scribe completed in %.2fs (language: %s)", session_id, elapsed, detected_language
+        )
+
+        billing_codes: list[BillingCode] = []
+        intents: list[ClinicalIntent] = []
+        safety_flags: list[SafetyFlag] = []
+        confidence_score = 0.0
+        fhir_bundle: dict | None = None
 
         # --- Stage 2: Auditor Agent (Clinical Validation) ---
         logger.info("[%s] Stage 2: Running Auditor agent...", session_id)
         stage_start = time.monotonic()
         try:
             auditor_result = await self._auditor.audit_soap(soap, transcript)
+            audit_err = auditor_result.get("error")
+            if audit_err is not None:
+                logger.warning("[%s] Auditor returned error state: %s", session_id, audit_err)
+                safety_flags.append(
+                    SafetyFlag(
+                        level="WARNING",
+                        message="Clinical audit could not be completed; manual review recommended.",
+                        requires_review=True,
+                    )
+                )
+            else:
+                audit_flags = auditor_result.get("safety_flags", [])
+                safety_flags.extend(audit_flags)
+                confidence_score = auditor_result.get("confidence_score", 50.0)
 
-            # Collect safety flags from auditor
-            audit_flags = auditor_result.get("safety_flags", [])
-            safety_flags.extend(audit_flags)
-            confidence_score = auditor_result.get("confidence_score", 50.0)
-
-            # Apply corrections if any
-            corrections = auditor_result.get("corrections", {})
-            if corrections:
-                if corrections.get("subjective"):
-                    soap.subjective = corrections["subjective"]
-                if corrections.get("objective"):
-                    soap.objective = corrections["objective"]
-                if corrections.get("assessment"):
-                    soap.assessment = corrections["assessment"]
-                if corrections.get("plan"):
-                    soap.plan = corrections["plan"]
-                logger.info("[%s] Auditor applied corrections to SOAP note", session_id)
-
-            elapsed = time.monotonic() - stage_start
-            logger.info(
-                "[%s] Auditor completed in %.2fs (confidence: %.1f, flags: %d)",
+                corrections = auditor_result.get("corrections", {})
+                if isinstance(corrections, dict) and corrections:
+                    if corrections.get("subjective"):
+                        soap.subjective = corrections["subjective"]
+                    if corrections.get("objective"):
+                        soap.objective = corrections["objective"]
+                    if corrections.get("assessment"):
+                        soap.assessment = corrections["assessment"]
+                    if corrections.get("plan"):
+                        soap.plan = corrections["plan"]
+                    logger.info("[%s] Auditor applied corrections to SOAP note", session_id)
+        except Exception as exc:
+            logger.error(
+                "[%s] Auditor failed after %.2fs: %s",
                 session_id,
-                elapsed,
-                confidence_score,
-                len(audit_flags),
+                time.monotonic() - stage_start,
+                exc,
             )
-        except Exception as e:
-            elapsed = time.monotonic() - stage_start
-            logger.error("[%s] Auditor failed after %.2fs: %s", session_id, elapsed, e)
             safety_flags.append(
                 SafetyFlag(
                     level="WARNING",
-                    message=f"Clinical audit could not be completed: {e}",
+                    message="Clinical audit could not be completed; manual review recommended.",
                     requires_review=True,
                 )
             )
@@ -183,31 +246,22 @@ class Orchestrator:
         stage_start = time.monotonic()
         try:
             billing_result = await self._billing.extract_billing(soap)
-            billing_codes = billing_result.get("billing_codes", [])
-            intents = billing_result.get("intents", [])
-            elapsed = time.monotonic() - stage_start
-            logger.info(
-                "[%s] Billing completed in %.2fs (codes: %d, intents: %d)",
-                session_id,
-                elapsed,
-                len(billing_codes),
-                len(intents),
-            )
-        except Exception as e:
-            elapsed = time.monotonic() - stage_start
-            logger.error("[%s] Billing failed after %.2fs: %s", session_id, elapsed, e)
-            safety_flags.append(
-                SafetyFlag(
-                    level="INFO",
-                    message=f"Billing code extraction could not be completed: {e}",
-                    requires_review=False,
+            if billing_result.get("error") is not None:
+                logger.warning(
+                    "[%s] Billing returned error state: %s", session_id, billing_result["error"]
                 )
+            else:
+                billing_codes = billing_result.get("billing_codes", [])
+                intents = billing_result.get("intents", [])
+        except Exception as exc:
+            logger.error(
+                "[%s] Billing failed after %.2fs: %s",
+                session_id,
+                time.monotonic() - stage_start,
+                exc,
             )
 
-        # --- Post-processing: PII Redaction ---
-        redacted_transcript = self._safety.redact_pii(transcript)
-
-        # --- Post-processing: Clinical Safety Check ---
+        # --- Post-processing: Deterministic Clinical Safety Check ---
         if soap.plan:
             requires_review, safety_message = self._safety.verify_clinical_safety(soap.plan)
             if requires_review:
@@ -221,54 +275,45 @@ class Orchestrator:
 
         # --- Post-processing: FHIR Bundle ---
         try:
-            fhir_resources: list[dict] = []
-
-            # Create Encounter resource
-            encounter = create_encounter(patient_id, session_id, soap)
-            fhir_resources.append(encounter)
-
-            # Create Condition resources for each billing code
+            fhir_resources: list[dict] = [create_encounter(patient_id, session_id, soap)]
             for bc in billing_codes:
-                condition = create_condition(patient_id, bc.description, bc.code)
-                fhir_resources.append(condition)
-
-            # Create resources based on intents
+                fhir_resources.append(create_condition(patient_id, bc.description, bc.code))
             for intent in intents:
                 if intent.type == "LAB":
-                    sr = create_service_request(patient_id, intent.item)
-                    fhir_resources.append(sr)
+                    fhir_resources.append(create_service_request(patient_id, intent.item))
                 elif intent.type == "MEDICINE":
-                    mr = create_medication_request(patient_id, intent.item, intent.item)
-                    fhir_resources.append(mr)
-
+                    fhir_resources.append(
+                        create_medication_request(patient_id, intent.item, intent.item)
+                    )
             fhir_bundle = create_bundle(patient_id, session_id, fhir_resources)
-        except Exception as e:
-            logger.error("[%s] FHIR bundle creation failed: %s", session_id, e)
+        except Exception as exc:
+            logger.error("[%s] FHIR bundle creation failed: %s", session_id, exc)
             fhir_bundle = None
 
-        # --- Build final result ---
         result = ConsultationResult(
             session_id=session_id,
             patient_id=patient_id,
+            status="succeeded",
+            failure_reason=None,
             soap=soap,
             billing_codes=billing_codes,
             intents=intents,
             safety_flags=safety_flags,
-            speaker_segments=speaker_segments or [],
+            speaker_segments=segments,
             raw_transcript=transcript,
             redacted_transcript=redacted_transcript,
             fhir_bundle=fhir_bundle,
             confidence_score=confidence_score,
-            created_at=datetime.now(UTC).isoformat(),
+            created_at=created_at,
         )
 
-        # --- Save to database ---
-        try:
-            await save_consultation(session_id, patient_id, result, org_id=org_id)
-        except DatabaseUnavailable:
-            raise
-        except Exception as e:
-            logger.error("[%s] Failed to save consultation to DB: %s", session_id, e)
+        if save_to_db:
+            try:
+                await save_consultation(session_id, patient_id, result, org_id=org_id)
+            except DatabaseUnavailable:
+                raise
+            except Exception as exc:
+                logger.error("[%s] Failed to save consultation to DB: %s", session_id, exc)
 
         total_elapsed = time.monotonic() - total_start
         logger.info(
@@ -279,5 +324,4 @@ class Orchestrator:
             len(billing_codes),
             len(safety_flags),
         )
-
         return result
