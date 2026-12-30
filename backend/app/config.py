@@ -65,6 +65,15 @@ class Settings(BaseSettings):
     LLM_MODEL_REFINER: str = "openai/gpt-oss-20b"
     LLM_MAX_RETRIES: int = 3
     LLM_TIMEOUT_SECONDS: float = 45.0
+    LLM_CIRCUIT_BREAKER_THRESHOLD: int = 5
+    LLM_CIRCUIT_BREAKER_RECOVERY_SECONDS: float = 60.0
+
+    # --- Background Worker & Keepalive ---
+    WORKER_ENABLED: bool = True
+    WORKER_POLL_INTERVAL_SECONDS: float = 2.0
+    JOB_LEASE_SECONDS: int = 120
+    JOB_MAX_ATTEMPTS: int = 3
+    INTERNAL_TICK_SECRET: str = ""
 
     # --- Whisper ---
     WHISPER_MODEL_SIZE: str = "small"

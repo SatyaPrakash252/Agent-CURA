@@ -1,0 +1,22 @@
+name: keepalive
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger internal keepalive tick
+        env:
+          KEEPALIVE_URL: ${{ secrets.CURA_KEEPALIVE_URL }}
+          TICK_SECRET: ${{ secrets.CURA_INTERNAL_TICK_SECRET }}
+        run: |
+          if [ -z "$KEEPALIVE_URL" ] || [ -z "$TICK_SECRET" ]; then
+            echo "Keepalive secrets (CURA_KEEPALIVE_URL / CURA_INTERNAL_TICK_SECRET) not configured; skipping."
+            exit 0
+          fi
+          curl -fsS --max-time 65 -X POST \
+            -H "X-Internal-Secret: $TICK_SECRET" \
+            "$KEEPALIVE_URL"

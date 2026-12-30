@@ -6,10 +6,14 @@ router registration, lifespan management for Whisper model
 pre-loading and admin user bootstrap, and health check.
 """
 
+import asyncio
+import contextlib
+import hmac
 import logging
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -25,6 +29,11 @@ from app.middleware.auth import bootstrap_admin_user
 from app.middleware.rate_limiter import RateLimiterMiddleware
 from app.models.schemas import HealthResponse
 from app.services.transcriber import is_model_loaded, load_model
+from app.worker import process_one_pending_job, run_worker_loop
+
+_TICK_MAX_PER_MINUTE = 6
+_TICK_WINDOW_SECONDS = 60.0
+_tick_calls: list[float] = []
 
 # Configure logging
 logging.basicConfig(
@@ -73,7 +82,20 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error("Failed to bootstrap admin user: %s", e)
 
-    yield
+    stop_event = asyncio.Event()
+    worker_task: asyncio.Task[None] | None = None
+    if settings.WORKER_ENABLED:
+        worker_task = asyncio.create_task(run_worker_loop(stop_event))
+
+    try:
+        yield
+    finally:
+        stop_event.set()
+        if worker_task is not None:
+            if not worker_task.done():
+                worker_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await worker_task
 
     logger.info("Project Cura API shutting down...")
 
@@ -175,6 +197,46 @@ def create_app() -> FastAPI:
     async def health_check_legacy(request: Request) -> HealthResponse:
         """Legacy health check endpoint for backward compatibility."""
         return await health_check(request)
+
+    @application.post("/internal/tick", tags=["Internal"], include_in_schema=False)
+    async def internal_tick(
+        request: Request,
+        x_internal_secret: str | None = Header(default=None, alias="X-Internal-Secret"),
+    ) -> dict:
+        """
+        Keepalive + single job tick endpoint triggered by scheduled GitHub Action.
+        Requires a configured INTERNAL_TICK_SECRET and enforces a strict rate cap.
+        """
+        if not x_internal_secret:
+            raise HTTPException(status_code=401, detail="Internal authentication required")
+
+        current_settings = get_settings()
+        expected = (current_settings.INTERNAL_TICK_SECRET or "").strip()
+        if not expected:
+            raise HTTPException(status_code=503, detail="Internal tick not configured")
+
+        if not hmac.compare_digest(x_internal_secret.strip(), expected):
+            raise HTTPException(status_code=401, detail="Invalid internal secret")
+
+        now = time.monotonic()
+        cutoff = now - _TICK_WINDOW_SECONDS
+        recent = [ts for ts in _tick_calls if ts > cutoff]
+        if len(recent) >= _TICK_MAX_PER_MINUTE:
+            _tick_calls[:] = recent
+            raise HTTPException(
+                status_code=429,
+                detail="Internal tick rate limit exceeded",
+                headers={"Retry-After": str(int(_TICK_WINDOW_SECONDS))},
+            )
+        recent.append(now)
+        _tick_calls[:] = recent
+
+        from app.models.database import check_db_connection
+
+        db_ok = await check_db_connection()
+        request.app.state.db_ready = db_ok
+        processed = await process_one_pending_job() if db_ok else False
+        return {"status": "ok", "db_ready": db_ok, "processed_job": processed}
 
     return application
 

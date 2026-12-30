@@ -185,6 +185,8 @@ SELECT
     c.session_id,
     c.patient_id,
     c.org_id,
+    COALESCE(c.status, 'succeeded')           AS status,
+    c.failure_reason,
     COALESCE(cn.subjective, c.subjective, '') AS soap_subjective,
     COALESCE(cn.objective,  c.objective,  '') AS soap_objective,
     COALESCE(cn.assessment, c.assessment, '') AS soap_assessment,
@@ -263,14 +265,32 @@ LEFT JOIN LATERAL (
 def _row_to_consultation(row: Any) -> dict:
     """Map a joined consultation SQL row into the API response shape."""
     fhir_bundle = _decode_json_value(row["fhir_bundle"], None)
+    status_val = row["status"] or "succeeded"
+    subj = row["soap_subjective"] or ""
+    obj = row["soap_objective"] or ""
+    assess = row["soap_assessment"] or ""
+    plan = row["soap_plan"] or ""
+    soap_dict = (
+        {
+            "subjective": subj,
+            "objective": obj,
+            "assessment": assess,
+            "plan": plan,
+        }
+        if status_val == "succeeded" or any((subj, obj, assess, plan))
+        else None
+    )
     return {
         "session_id": row["session_id"],
         "patient_id": row["patient_id"],
         "org_id": str(row["org_id"]),
-        "soap_subjective": row["soap_subjective"] or "",
-        "soap_objective": row["soap_objective"] or "",
-        "soap_assessment": row["soap_assessment"] or "",
-        "soap_plan": row["soap_plan"] or "",
+        "status": status_val,
+        "failure_reason": row["failure_reason"],
+        "soap": soap_dict,
+        "soap_subjective": subj,
+        "soap_objective": obj,
+        "soap_assessment": assess,
+        "soap_plan": plan,
         "raw_transcript": row["raw_transcript"] or "",
         "redacted_transcript": row["redacted_transcript"] or "",
         "billing_codes": _decode_json_value(row["billing_codes"], []),
@@ -296,11 +316,136 @@ def _parse_created_at(created_at: str | datetime | None) -> datetime:
     return datetime.now(UTC)
 
 
+def _insert_normalized_consultation_children(
+    conn: Any,
+    cid: int,
+    result: ConsultationResult,
+    created_dt: datetime,
+) -> None:
+    """Persist normalized SOAP note, billing codes, intents, flags, and speaker segments."""
+    if result.soap is not None:
+        conn.execute(
+            text(
+                """
+                INSERT INTO public.consultation_notes (
+                    consultation_id, version, source, subjective, objective, assessment, plan, created_at
+                ) VALUES (
+                    :cid, 1, 'model', :subjective, :objective, :assessment, :plan, :created_at
+                )
+                """
+            ),
+            {
+                "cid": cid,
+                "subjective": result.soap.subjective,
+                "objective": result.soap.objective,
+                "assessment": result.soap.assessment,
+                "plan": result.soap.plan,
+                "created_at": created_dt,
+            },
+        )
+
+    if result.billing_codes:
+        conn.execute(
+            text(
+                """
+                INSERT INTO public.billing_codes (
+                    consultation_id, code, description, code_type, validated, created_at
+                ) VALUES (
+                    :cid, :code, :description, :code_type, :validated, :created_at
+                )
+                """
+            ),
+            [
+                {
+                    "cid": cid,
+                    "code": bc.code,
+                    "description": bc.description,
+                    "code_type": bc.code_type,
+                    "validated": bool(getattr(bc, "validated", False)),
+                    "created_at": created_dt,
+                }
+                for bc in result.billing_codes
+            ],
+        )
+
+    if result.intents:
+        conn.execute(
+            text(
+                """
+                INSERT INTO public.clinical_intents (
+                    consultation_id, intent_type, item, urgency, created_at
+                ) VALUES (
+                    :cid, :intent_type, :item, :urgency, :created_at
+                )
+                """
+            ),
+            [
+                {
+                    "cid": cid,
+                    "intent_type": intent.type,
+                    "item": intent.item,
+                    "urgency": intent.urgency,
+                    "created_at": created_dt,
+                }
+                for intent in result.intents
+            ],
+        )
+
+    if result.safety_flags:
+        conn.execute(
+            text(
+                """
+                INSERT INTO public.safety_flags (
+                    consultation_id, level, message, requires_review, source, created_at
+                ) VALUES (
+                    :cid, :level, :message, :requires_review, :source, :created_at
+                )
+                """
+            ),
+            [
+                {
+                    "cid": cid,
+                    "level": sf.level,
+                    "message": sf.message,
+                    "requires_review": sf.requires_review,
+                    "source": getattr(sf, "source", None),
+                    "created_at": created_dt,
+                }
+                for sf in result.safety_flags
+            ],
+        )
+
+    if result.speaker_segments:
+        conn.execute(
+            text(
+                """
+                INSERT INTO public.speaker_segments (
+                    consultation_id, seq, speaker, start_s, end_s, text
+                ) VALUES (
+                    :cid, :seq, :speaker, :start_s, :end_s, :text
+                )
+                """
+            ),
+            [
+                {
+                    "cid": cid,
+                    "seq": idx,
+                    "speaker": seg.speaker,
+                    "start_s": seg.start_time,
+                    "end_s": seg.end_time,
+                    "text": seg.text,
+                }
+                for idx, seg in enumerate(result.speaker_segments)
+            ],
+        )
+
+
 async def save_consultation(
     session_id: str,
     patient_id: str,
     result: ConsultationResult,
     org_id: str = DEFAULT_ORG_ID,
+    idempotency_key: str | None = None,
 ) -> dict | None:
     """
     Persist a consultation atomically across consultations and its normalized child tables.
@@ -309,6 +454,11 @@ async def save_consultation(
     org_uuid = _coerce_org_uuid(org_id)
     created_dt = _parse_created_at(result.created_at)
     fhir_json = json.dumps(result.fhir_bundle) if result.fhir_bundle is not None else None
+    failure_val = result.failure_reason.value if result.failure_reason is not None else None
+    subj = result.soap.subjective if result.soap else ""
+    obj = result.soap.objective if result.soap else ""
+    assess = result.soap.assessment if result.soap else ""
+    plan = result.soap.plan if result.soap else ""
 
     def _op() -> dict:
         engine = _get_engine()
@@ -341,27 +491,30 @@ async def save_consultation(
                     text(
                         """
                     INSERT INTO public.consultations (
-                        session_id, patient_id, org_id,
+                        session_id, patient_id, org_id, status, failure_reason, idempotency_key,
                         subjective, objective, assessment, plan,
                         raw_transcript, redacted_transcript,
                         confidence_score, fhir_bundle, created_at
                     ) VALUES (
-                        :session_id, :patient_id, CAST(:org_id AS uuid),
+                        :session_id, :patient_id, CAST(:org_id AS uuid), :status, :failure_reason, :idempotency_key,
                         :subjective, :objective, :assessment, :plan,
                         :raw_transcript, :redacted_transcript,
                         :confidence_score, CAST(:fhir_bundle AS jsonb), :created_at
                     )
-                    RETURNING id, session_id, org_id, created_at
+                    RETURNING id, session_id, org_id, status, created_at
                     """
                     ),
                     {
                         "session_id": session_id,
                         "patient_id": patient_id,
                         "org_id": org_uuid,
-                        "subjective": result.soap.subjective,
-                        "objective": result.soap.objective,
-                        "assessment": result.soap.assessment,
-                        "plan": result.soap.plan,
+                        "status": result.status,
+                        "failure_reason": failure_val,
+                        "idempotency_key": idempotency_key,
+                        "subjective": subj,
+                        "objective": obj,
+                        "assessment": assess,
+                        "plan": plan,
                         "raw_transcript": result.raw_transcript,
                         "redacted_transcript": result.redacted_transcript,
                         "confidence_score": result.confidence_score,
@@ -372,132 +525,442 @@ async def save_consultation(
                 .mappings()
                 .one()
             )
-            cid = inserted["id"]
-
-            conn.execute(
-                text(
-                    """
-                    INSERT INTO public.consultation_notes (
-                        consultation_id, version, source, subjective, objective, assessment, plan, created_at
-                    ) VALUES (
-                        :cid, 1, 'model', :subjective, :objective, :assessment, :plan, :created_at
-                    )
-                    """
-                ),
-                {
-                    "cid": cid,
-                    "subjective": result.soap.subjective,
-                    "objective": result.soap.objective,
-                    "assessment": result.soap.assessment,
-                    "plan": result.soap.plan,
-                    "created_at": created_dt,
-                },
-            )
-
-            if result.billing_codes:
-                conn.execute(
-                    text(
-                        """
-                        INSERT INTO public.billing_codes (
-                            consultation_id, code, description, code_type, validated, created_at
-                        ) VALUES (
-                            :cid, :code, :description, :code_type, :validated, :created_at
-                        )
-                        """
-                    ),
-                    [
-                        {
-                            "cid": cid,
-                            "code": bc.code,
-                            "description": bc.description,
-                            "code_type": bc.code_type,
-                            "validated": bool(getattr(bc, "validated", False)),
-                            "created_at": created_dt,
-                        }
-                        for bc in result.billing_codes
-                    ],
-                )
-
-            if result.intents:
-                conn.execute(
-                    text(
-                        """
-                        INSERT INTO public.clinical_intents (
-                            consultation_id, intent_type, item, urgency, created_at
-                        ) VALUES (
-                            :cid, :intent_type, :item, :urgency, :created_at
-                        )
-                        """
-                    ),
-                    [
-                        {
-                            "cid": cid,
-                            "intent_type": intent.type,
-                            "item": intent.item,
-                            "urgency": intent.urgency,
-                            "created_at": created_dt,
-                        }
-                        for intent in result.intents
-                    ],
-                )
-
-            if result.safety_flags:
-                conn.execute(
-                    text(
-                        """
-                        INSERT INTO public.safety_flags (
-                            consultation_id, level, message, requires_review, source, created_at
-                        ) VALUES (
-                            :cid, :level, :message, :requires_review, :source, :created_at
-                        )
-                        """
-                    ),
-                    [
-                        {
-                            "cid": cid,
-                            "level": sf.level,
-                            "message": sf.message,
-                            "requires_review": sf.requires_review,
-                            "source": getattr(sf, "source", None),
-                            "created_at": created_dt,
-                        }
-                        for sf in result.safety_flags
-                    ],
-                )
-
-            if result.speaker_segments:
-                conn.execute(
-                    text(
-                        """
-                        INSERT INTO public.speaker_segments (
-                            consultation_id, seq, speaker, start_s, end_s, text
-                        ) VALUES (
-                            :cid, :seq, :speaker, :start_s, :end_s, :text
-                        )
-                        """
-                    ),
-                    [
-                        {
-                            "cid": cid,
-                            "seq": idx,
-                            "speaker": seg.speaker,
-                            "start_s": seg.start_time,
-                            "end_s": seg.end_time,
-                            "text": seg.text,
-                        }
-                        for idx, seg in enumerate(result.speaker_segments)
-                    ],
-                )
+            _insert_normalized_consultation_children(conn, inserted["id"], result, created_dt)
 
         logger.info(
-            "Saved consultation %s for patient %s (org=%s)", session_id, patient_id, org_uuid
+            "Saved consultation %s for patient %s (org=%s, status=%s)",
+            session_id,
+            patient_id,
+            org_uuid,
+            result.status,
         )
         return {
             "id": inserted["id"],
             "session_id": inserted["session_id"],
             "org_id": str(inserted["org_id"]),
+            "status": inserted["status"],
             "created_at": _iso(inserted["created_at"]),
         }
+
+    return await _run_db(_op)
+
+
+async def enqueue_consultation_job(
+    session_id: str,
+    patient_id: str,
+    org_id: str,
+    job_payload: dict,
+    idempotency_key: str | None = None,
+    patient_data: PatientCreate | None = None,
+) -> dict:
+    """
+    Create a queued consultation row and job atomically, returning the existing
+    record/job when `idempotency_key` matches a prior submission in `org_id`.
+    """
+    org_uuid = _coerce_org_uuid(org_id)
+    now_dt = datetime.now(UTC)
+    cleaned_key = idempotency_key.strip() if idempotency_key and idempotency_key.strip() else None
+
+    def _find_existing_by_key(conn: Any) -> dict | None:
+        if not cleaned_key:
+            return None
+        row = (
+            conn.execute(
+                text(
+                    """
+                    SELECT c.session_id, c.status, j.id AS job_id
+                    FROM public.consultations c
+                    LEFT JOIN public.jobs j
+                        ON j.kind = 'finalize_consultation'
+                       AND j.payload->>'session_id' = c.session_id
+                    WHERE c.org_id = CAST(:org_id AS uuid)
+                      AND c.idempotency_key = :ikey
+                    ORDER BY j.id DESC NULLS LAST
+                    LIMIT 1
+                    """
+                ),
+                {"org_id": org_uuid, "ikey": cleaned_key},
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            return None
+        return {
+            "job_id": int(row["job_id"] or 0),
+            "session_id": row["session_id"],
+            "status": row["status"],
+            "deduplicated": True,
+        }
+
+    def _op() -> dict:
+        engine = _get_engine()
+        with engine.begin() as conn:
+            existing = _find_existing_by_key(conn)
+            if existing is not None:
+                return existing
+
+            if patient_data is not None:
+                conn.execute(
+                    text(
+                        """
+                        INSERT INTO public.patients (
+                            patient_id, org_id, name, age, gender, contact, notes, created_at
+                        ) VALUES (
+                            :patient_id, CAST(:org_id AS uuid), :name, :age, :gender, :contact, :notes, :created_at
+                        )
+                        ON CONFLICT (org_id, patient_id) DO UPDATE SET
+                            name = EXCLUDED.name,
+                            age = COALESCE(EXCLUDED.age, public.patients.age),
+                            gender = EXCLUDED.gender,
+                            contact = EXCLUDED.contact,
+                            notes = EXCLUDED.notes
+                        """
+                    ),
+                    {
+                        "patient_id": patient_data.patient_id,
+                        "org_id": org_uuid,
+                        "name": patient_data.name,
+                        "age": patient_data.age,
+                        "gender": patient_data.gender,
+                        "contact": patient_data.contact,
+                        "notes": patient_data.notes,
+                        "created_at": now_dt,
+                    },
+                )
+            else:
+                conn.execute(
+                    text(
+                        """
+                        INSERT INTO public.patients (
+                            patient_id, org_id, name, age, gender, contact, notes, created_at
+                        ) VALUES (
+                            :patient_id, CAST(:org_id AS uuid), :name, 35, 'Unknown', 'N/A',
+                            'Auto-registered during clinical consultation.', :created_at
+                        )
+                        ON CONFLICT (org_id, patient_id) DO NOTHING
+                        """
+                    ),
+                    {
+                        "patient_id": patient_id,
+                        "org_id": org_uuid,
+                        "name": f"Patient {patient_id}",
+                        "created_at": now_dt,
+                    },
+                )
+
+            try:
+                with conn.begin_nested():
+                    conn.execute(
+                        text(
+                            """
+                            INSERT INTO public.consultations (
+                                session_id, patient_id, org_id, status, idempotency_key,
+                                raw_transcript, created_at
+                            ) VALUES (
+                                :session_id, :patient_id, CAST(:org_id AS uuid), 'queued', :ikey,
+                                :raw_transcript, :created_at
+                            )
+                            """
+                        ),
+                        {
+                            "session_id": session_id,
+                            "patient_id": patient_id,
+                            "org_id": org_uuid,
+                            "ikey": cleaned_key,
+                            "raw_transcript": job_payload.get("transcript", ""),
+                            "created_at": now_dt,
+                        },
+                    )
+            except IntegrityError:
+                deduped = _find_existing_by_key(conn)
+                if deduped is not None:
+                    return deduped
+                raise
+
+            payload_json = json.dumps({**job_payload, "session_id": session_id, "org_id": org_uuid})
+            job_row = (
+                conn.execute(
+                    text(
+                        """
+                        INSERT INTO public.jobs (
+                            kind, payload, status, attempts, run_after, created_at, updated_at
+                        ) VALUES (
+                            'finalize_consultation', CAST(:payload AS jsonb), 'queued', 0, :now_dt, :now_dt, :now_dt
+                        )
+                        RETURNING id, status
+                        """
+                    ),
+                    {"payload": payload_json, "now_dt": now_dt},
+                )
+                .mappings()
+                .one()
+            )
+            return {
+                "job_id": int(job_row["id"]),
+                "session_id": session_id,
+                "status": job_row["status"],
+                "deduplicated": False,
+            }
+
+    return await _run_db(_op)
+
+
+async def claim_next_job(lease_seconds: int = 120) -> dict | None:
+    """
+    Claim the next eligible queued job (or stale lease-expired running job)
+    using `SELECT ... FOR UPDATE SKIP LOCKED`.
+    """
+
+    def _op() -> dict | None:
+        engine = _get_engine()
+        with engine.begin() as conn:
+            row = (
+                conn.execute(
+                    text(
+                        """
+                        SELECT id, kind, payload, attempts
+                        FROM public.jobs
+                        WHERE (status = 'queued' AND run_after <= NOW())
+                           OR (status = 'running' AND locked_at < NOW() - make_interval(secs => :lease))
+                        ORDER BY run_after ASC, id ASC
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT 1
+                        """
+                    ),
+                    {"lease": lease_seconds},
+                )
+                .mappings()
+                .first()
+            )
+            if row is None:
+                return None
+
+            updated = (
+                conn.execute(
+                    text(
+                        """
+                        UPDATE public.jobs
+                        SET status = 'running',
+                            locked_at = NOW(),
+                            attempts = attempts + 1,
+                            updated_at = NOW()
+                        WHERE id = :job_id
+                        RETURNING id, kind, payload, status, attempts
+                        """
+                    ),
+                    {"job_id": row["id"]},
+                )
+                .mappings()
+                .one()
+            )
+            payload = _decode_json_value(updated["payload"], {})
+            sid = payload.get("session_id")
+            org_val = payload.get("org_id")
+            if sid and org_val:
+                conn.execute(
+                    text(
+                        """
+                        UPDATE public.consultations
+                        SET status = 'running'
+                        WHERE session_id = :sid
+                          AND org_id = CAST(:org_id AS uuid)
+                          AND status = 'queued'
+                        """
+                    ),
+                    {"sid": sid, "org_id": str(org_val)},
+                )
+            return {
+                "id": int(updated["id"]),
+                "kind": updated["kind"],
+                "payload": payload,
+                "status": updated["status"],
+                "attempts": int(updated["attempts"]),
+            }
+
+    return await _run_db(_op)
+
+
+async def complete_consultation_job(
+    job_id: int,
+    session_id: str,
+    org_id: str,
+    result: ConsultationResult,
+    username: str = "system",
+) -> None:
+    """Persist worker pipeline outcome onto consultations, child tables, jobs, and audit_log."""
+    org_uuid = _coerce_org_uuid(org_id)
+    created_dt = _parse_created_at(result.created_at)
+    fhir_json = json.dumps(result.fhir_bundle) if result.fhir_bundle is not None else None
+    failure_val = result.failure_reason.value if result.failure_reason is not None else None
+    subj = result.soap.subjective if result.soap else ""
+    obj = result.soap.objective if result.soap else ""
+    assess = result.soap.assessment if result.soap else ""
+    plan = result.soap.plan if result.soap else ""
+
+    def _op() -> None:
+        engine = _get_engine()
+        with engine.begin() as conn:
+            row = (
+                conn.execute(
+                    text(
+                        """
+                        UPDATE public.consultations
+                        SET status = :status,
+                            failure_reason = :failure_reason,
+                            subjective = :subjective,
+                            objective = :objective,
+                            assessment = :assessment,
+                            plan = :plan,
+                            raw_transcript = :raw_transcript,
+                            redacted_transcript = :redacted_transcript,
+                            confidence_score = :confidence_score,
+                            fhir_bundle = CAST(:fhir_bundle AS jsonb)
+                        WHERE session_id = :session_id
+                          AND org_id = CAST(:org_id AS uuid)
+                        RETURNING id
+                        """
+                    ),
+                    {
+                        "status": result.status,
+                        "failure_reason": failure_val,
+                        "subjective": subj,
+                        "objective": obj,
+                        "assessment": assess,
+                        "plan": plan,
+                        "raw_transcript": result.raw_transcript,
+                        "redacted_transcript": result.redacted_transcript,
+                        "confidence_score": result.confidence_score,
+                        "fhir_bundle": fhir_json,
+                        "session_id": session_id,
+                        "org_id": org_uuid,
+                    },
+                )
+                .mappings()
+                .first()
+            )
+            if row is not None:
+                cid = int(row["id"])
+                for child_tbl in (
+                    "consultation_notes",
+                    "billing_codes",
+                    "clinical_intents",
+                    "safety_flags",
+                    "speaker_segments",
+                ):
+                    conn.execute(
+                        text(f"DELETE FROM public.{child_tbl} WHERE consultation_id = :cid"),
+                        {"cid": cid},
+                    )
+                _insert_normalized_consultation_children(conn, cid, result, created_dt)
+
+            conn.execute(
+                text(
+                    """
+                    UPDATE public.jobs
+                    SET status = :status,
+                        locked_at = NULL,
+                        last_error = :last_error,
+                        updated_at = NOW()
+                    WHERE id = :job_id
+                    """
+                ),
+                {
+                    "status": result.status,
+                    "last_error": failure_val if result.status == "failed" else None,
+                    "job_id": job_id,
+                },
+            )
+
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO public.audit_log (
+                        username, action, resource_type, resource_id, details, created_at
+                    ) VALUES (
+                        :username, :action, 'consultation', :resource_id, CAST(:details AS jsonb), NOW()
+                    )
+                    """
+                ),
+                {
+                    "username": username,
+                    "action": (
+                        "consultation_finalize"
+                        if result.status == "succeeded"
+                        else "consultation_finalize_failed"
+                    ),
+                    "resource_id": session_id,
+                    "details": json.dumps(
+                        {
+                            "org_id": org_uuid,
+                            "status": result.status,
+                            "failure_reason": failure_val,
+                        }
+                    ),
+                },
+            )
+
+    await _run_db(_op)
+
+
+async def requeue_or_fail_job(
+    job_id: int,
+    session_id: str | None,
+    org_id: str | None,
+    attempts: int,
+    max_attempts: int,
+    error_code: str,
+    backoff_seconds: int = 5,
+) -> str:
+    """Re-queue a job while attempts remain; otherwise mark job and consultation failed."""
+
+    def _op() -> str:
+        engine = _get_engine()
+        with engine.begin() as conn:
+            if attempts < max_attempts:
+                conn.execute(
+                    text(
+                        """
+                        UPDATE public.jobs
+                        SET status = 'queued',
+                            locked_at = NULL,
+                            run_after = NOW() + make_interval(secs => :backoff),
+                            last_error = :err,
+                            updated_at = NOW()
+                        WHERE id = :job_id
+                        """
+                    ),
+                    {"backoff": backoff_seconds, "err": error_code, "job_id": job_id},
+                )
+                return "queued"
+
+            conn.execute(
+                text(
+                    """
+                    UPDATE public.jobs
+                    SET status = 'failed',
+                        locked_at = NULL,
+                        last_error = :err,
+                        updated_at = NOW()
+                    WHERE id = :job_id
+                    """
+                ),
+                {"err": error_code, "job_id": job_id},
+            )
+            if session_id and org_id:
+                conn.execute(
+                    text(
+                        """
+                        UPDATE public.consultations
+                        SET status = 'failed',
+                            failure_reason = COALESCE(failure_reason, 'llm_unavailable')
+                        WHERE session_id = :sid
+                          AND org_id = CAST(:org_id AS uuid)
+                        """
+                    ),
+                    {"sid": session_id, "org_id": _coerce_org_uuid(org_id)},
+                )
+            return "failed"
 
     return await _run_db(_op)
 

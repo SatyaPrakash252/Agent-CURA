@@ -96,3 +96,20 @@ docker compose up -d db
 ```
 Tests default to `postgresql://postgres:postgres@localhost:5432/cura` (or `TEST_DATABASE_URL`) and never touch remote Supabase databases.
 
+---
+
+## Phase 4 — Failures, Idempotency, and Background Jobs
+
+### 1. Apply the Jobs & Idempotency Migration
+Once Phase 4 is merged (or on `phase-4-failures-idempotency-queue`), upgrade your Supabase schema:
+```bash
+alembic -c backend/alembic.ini upgrade head
+```
+
+### 2. Configure the Keepalive Shared Secret (Free-Tier Spin-Down / Pause Protection)
+1. Generate a random secret string and set `INTERNAL_TICK_SECRET` in **Render Dashboard → `project-cura-backend` → Environment**.
+2. In your GitHub repository → **Settings → Secrets and variables → Actions → Repository secrets**, add:
+   - `CURA_KEEPALIVE_URL` = `https://project-cura-backend.onrender.com/internal/tick`
+   - `CURA_INTERNAL_TICK_SECRET` = the exact same secret you set as `INTERNAL_TICK_SECRET` in Render.
+3. Without these secrets, [keepalive.yml](file:///d:/Agent-CURA/.github/workflows/keepalive.yml) exits cleanly without failing; once set, it triggers `POST /internal/tick` every 10 minutes.
+

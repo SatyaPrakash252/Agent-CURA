@@ -3,10 +3,9 @@ Project Cura - Agent A: The Scribe.
 
 Generates SOAP notes from raw consultation transcripts using a configurable
 Groq LLM (defaulting to settings.LLM_MODEL_SCRIBE). Handles language detection
-and translation to medical English.
+and translation to medical English. Never writes error text into SOAP fields.
 """
 
-import asyncio
 import logging
 
 from langchain_core.output_parsers import JsonOutputParser
@@ -14,6 +13,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_groq import ChatGroq
 
 from app.config import get_settings
+from app.core.errors import AppError, LLMInvalidOutput, TranscriptionEmpty
+from app.core.retry import call_llm_with_resilience
 from app.models.schemas import SOAPNote
 
 logger = logging.getLogger(__name__)
@@ -83,87 +84,52 @@ class ScribeAgent:
         self._parser = JsonOutputParser()
         self._chain = self._prompt | self._llm | self._parser
         self._max_retries = settings.LLM_MAX_RETRIES
+        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
 
     async def generate_soap(self, transcript: str) -> dict:
         """
         Generate a SOAP note from a raw transcript.
 
-        Includes retry logic with exponential backoff for Groq rate limits.
-
-        Args:
-            transcript: Raw consultation transcript text.
-
-        Returns:
-            Dict with keys: soap (SOAPNote), detected_language (str).
-            On failure, returns a SOAPNote with error information.
+        Returns {"soap": SOAPNote, "detected_language": str, "error": None} on success,
+        or {"soap": None, "detected_language": "unknown", "error": AppError} on failure.
         """
         if not transcript or not transcript.strip():
             logger.warning("Empty transcript provided to Scribe agent")
             return {
-                "soap": SOAPNote(
-                    subjective="No transcript provided.",
-                    objective="No objective findings documented.",
-                    assessment="Unable to assess - no transcript.",
-                    plan="No plan generated.",
-                ),
+                "soap": None,
                 "detected_language": "unknown",
+                "error": TranscriptionEmpty("Transcript cannot be empty"),
             }
 
-        last_error: Exception | None = None
-        for attempt in range(self._max_retries):
-            try:
-                result = await self._chain.ainvoke({"transcript": transcript})
+        async def _invoke() -> dict:
+            raw = await self._chain.ainvoke({"transcript": transcript})
+            if not isinstance(raw, dict):
+                raise LLMInvalidOutput("Scribe output must be a JSON object")
+            return raw
 
-                soap = SOAPNote(
-                    subjective=result.get("subjective", ""),
-                    objective=result.get("objective", ""),
-                    assessment=result.get("assessment", ""),
-                    plan=result.get("plan", ""),
-                )
-                detected_language = result.get("detected_language", "English")
-
-                logger.info(
-                    "Scribe generated SOAP note (language: %s, attempt: %d)",
-                    detected_language,
-                    attempt + 1,
-                )
-                return {
-                    "soap": soap,
-                    "detected_language": detected_language,
-                }
-
-            except Exception as e:
-                last_error = e
-                error_str = str(e).lower()
-
-                # Check for rate limit errors
-                if "rate_limit" in error_str or "429" in error_str or "rate limit" in error_str:
-                    wait_time = (2**attempt) * 2  # 2, 4, 8 seconds
-                    logger.warning(
-                        "Groq rate limit hit (attempt %d/%d), waiting %ds...",
-                        attempt + 1,
-                        self._max_retries,
-                        wait_time,
-                    )
-                    await asyncio.sleep(wait_time)
-                else:
-                    logger.error(
-                        "Scribe agent error (attempt %d/%d): %s",
-                        attempt + 1,
-                        self._max_retries,
-                        e,
-                    )
-                    if attempt < self._max_retries - 1:
-                        await asyncio.sleep(1)
-
-        # All retries exhausted
-        logger.error("Scribe agent failed after %d attempts: %s", self._max_retries, last_error)
-        return {
-            "soap": SOAPNote(
-                subjective=f"Error generating SOAP note: {last_error}",
-                objective="",
-                assessment="",
-                plan="",
-            ),
-            "detected_language": "unknown",
-        }
+        try:
+            result = await call_llm_with_resilience(
+                _invoke,
+                attempts=self._max_retries,
+                timeout_seconds=self._timeout_seconds,
+            )
+            soap = SOAPNote(
+                subjective=str(result.get("subjective") or ""),
+                objective=str(result.get("objective") or ""),
+                assessment=str(result.get("assessment") or ""),
+                plan=str(result.get("plan") or ""),
+            )
+            detected_language = str(result.get("detected_language") or "English")
+            logger.info("Scribe generated SOAP note (language: %s)", detected_language)
+            return {
+                "soap": soap,
+                "detected_language": detected_language,
+                "error": None,
+            }
+        except AppError as err:
+            logger.error("Scribe agent failed (%s): %s", err.code, err)
+            return {
+                "soap": None,
+                "detected_language": "unknown",
+                "error": err,
+            }

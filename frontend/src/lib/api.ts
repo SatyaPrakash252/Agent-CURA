@@ -8,6 +8,7 @@ import { authFetch } from "./authClient";
 import type {
   ConsultationResult,
   ConsultationFinalizeRequest,
+  ConsultationJobAccepted,
   PatientCreate,
   PatientResponse,
   HealthResponse,
@@ -76,10 +77,12 @@ export async function startConsultation(
 }
 
 export async function finalizeConsultation(
-  request: ConsultationFinalizeRequest
-): Promise<ConsultationResult> {
-  return fetchApi<ConsultationResult>("/api/consultation/finalize", {
+  request: ConsultationFinalizeRequest,
+  idempotencyKey?: string
+): Promise<ConsultationJobAccepted> {
+  return fetchApi<ConsultationJobAccepted>("/api/consultation/finalize", {
     method: "POST",
+    headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
     body: JSON.stringify(request),
   });
 }

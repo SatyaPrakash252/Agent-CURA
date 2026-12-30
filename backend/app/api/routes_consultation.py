@@ -1,31 +1,30 @@
 """
 Project Cura - Consultation REST API Routes.
 
-Provides endpoints for starting, finalizing, and querying consultations,
-all scoped to the caller's org_id and audit logged.
+Provides endpoints for starting, queuing idempotent finalization jobs,
+polling consultation status/results, and querying paginated histories.
 """
 
 import contextlib
 import logging
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 
-from app.agents.orchestrator import Orchestrator
 from app.config import DEFAULT_ORG_ID
 from app.core.errors import DatabaseUnavailable
 from app.middleware.auth import get_current_user
 from app.models.database import (
-    create_patient,
+    enqueue_consultation_job,
     get_consultation,
     get_dashboard_stats,
-    get_patient,
     get_recent_consultations,
     log_audit,
 )
 from app.models.schemas import (
     ConsultationFinalizeRequest,
-    ConsultationResult,
+    ConsultationJobAccepted,
     ConsultationStartRequest,
     PatientCreate,
 )
@@ -49,11 +48,7 @@ async def start_consultation(
     request: ConsultationStartRequest,
     user: dict = Depends(get_current_user),
 ) -> dict:
-    """
-    Initialize a new consultation session.
-
-    If session_id is not provided, one will be auto-generated.
-    """
+    """Initialize a new consultation session ID."""
     session_id = request.session_id if request.session_id else str(uuid4())
     logger.info(
         "Starting consultation session %s for patient %s (user: %s)",
@@ -68,17 +63,16 @@ async def start_consultation(
     }
 
 
-@router.post("/finalize", response_model=ConsultationResult)
+@router.post("/finalize", status_code=202, response_model=ConsultationJobAccepted)
 async def finalize_consultation(
     request: ConsultationFinalizeRequest,
     http_request: Request,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     user: dict = Depends(get_current_user),
-) -> ConsultationResult:
+) -> ConsultationJobAccepted | JSONResponse:
     """
-    Finalize a consultation by processing the transcript through the AI pipeline.
-
-    Runs the full Scribe -> Auditor -> Billing pipeline and returns
-    the complete ConsultationResult scoped to the caller's org_id.
+    Queue consultation processing asynchronously and return HTTP 202 with job_id
+    and status_url. Supports Idempotency-Key so retries return the existing job.
     """
     if not request.transcript or not request.transcript.strip():
         raise HTTPException(
@@ -88,70 +82,75 @@ async def finalize_consultation(
 
     session_id = request.session_id if request.session_id else str(uuid4())
     org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
+    request_id = (
+        http_request.headers.get("X-Request-ID")
+        or getattr(http_request.state, "request_id", None)
+        or str(uuid4())
+    )
+
     logger.info(
-        "Finalizing consultation %s for patient %s (transcript length: %d, user: %s, org: %s)",
+        "Queuing consultation %s for patient %s (transcript length: %d, user: %s, org: %s, request_id: %s)",
         session_id,
         request.patient_id,
         len(request.transcript),
         user.get("username", "unknown"),
         org_id,
+        request_id,
     )
 
-    try:
-        p_record = await get_patient(request.patient_id, org_id=org_id)
-        if p_record is None or request.patient_name:
-            patient_data = PatientCreate(
-                patient_id=request.patient_id,
-                name=request.patient_name
-                or (p_record.get("name") if p_record else f"Patient {request.patient_id}"),
-                age=request.patient_age
-                if request.patient_age is not None
-                else (p_record.get("age") if p_record else 35),
-                gender=request.patient_gender
-                or (p_record.get("gender") if p_record else "Unknown"),
-                contact=request.patient_contact or (p_record.get("contact") if p_record else "N/A"),
-                notes=request.patient_notes
-                or (
-                    p_record.get("notes")
-                    if p_record
-                    else "Auto-registered/updated during finalize."
-                ),
-            )
-            await create_patient(patient_data, org_id=org_id)
-            logger.info(
-                "Auto-created/updated patient record for %s inside finalize", request.patient_id
-            )
-
-        orchestrator = Orchestrator()
-        result = await orchestrator.process_consultation(
-            transcript=request.transcript,
-            patient_id=request.patient_id,
-            session_id=session_id,
-            speaker_segments=request.speaker_segments,
-            org_id=org_id,
+    patient_data: PatientCreate | None = None
+    if any(
+        val is not None
+        for val in (
+            request.patient_name,
+            request.patient_age,
+            request.patient_gender,
+            request.patient_contact,
+            request.patient_notes,
         )
-        with contextlib.suppress(Exception):
-            await log_audit(
-                username=user.get("username", "unknown"),
-                action="consultation_finalize",
-                resource_type="consultation",
-                resource_id=session_id,
-                ip_address=_client_ip(http_request),
-                details={
-                    "patient_id": request.patient_id,
-                    "org_id": org_id,
-                    "user_agent": http_request.headers.get("user-agent", "")[:512],
-                },
-            )
-        return result
+    ):
+        patient_data = PatientCreate(
+            patient_id=request.patient_id,
+            name=request.patient_name or f"Patient {request.patient_id}",
+            age=request.patient_age if request.patient_age is not None else 35,
+            gender=request.patient_gender or "Unknown",
+            contact=request.patient_contact or "N/A",
+            notes=request.patient_notes or "Auto-registered/updated during finalize.",
+        )
+
+    try:
+        queued = await enqueue_consultation_job(
+            session_id=session_id,
+            patient_id=request.patient_id,
+            org_id=org_id,
+            idempotency_key=idempotency_key,
+            patient_data=patient_data,
+            job_payload={
+                "session_id": session_id,
+                "patient_id": request.patient_id,
+                "org_id": org_id,
+                "transcript": request.transcript,
+                "speaker_segments": [seg.model_dump() for seg in request.speaker_segments],
+                "username": user.get("username", "unknown"),
+            },
+        )
+        return ConsultationJobAccepted(
+            job_id=queued["job_id"],
+            session_id=queued["session_id"],
+            status=queued["status"],
+            status_url=f"/api/v1/consultation/{queued['session_id']}",
+        )
     except (HTTPException, DatabaseUnavailable):
         raise
-    except Exception as e:
-        logger.error("Consultation finalization failed: %s", e)
-        raise HTTPException(
+    except Exception:
+        logger.exception("Consultation finalization enqueue failed [request_id=%s]", request_id)
+        return JSONResponse(
             status_code=500,
-            detail=f"Failed to process consultation: {str(e)}",
-        ) from e
+            content={
+                "detail": "Consultation processing failed",
+                "request_id": request_id,
+            },
+        )
 
 
 @router.get("/{session_id}")
@@ -160,7 +159,7 @@ async def get_consultation_result(
     http_request: Request,
     user: dict = Depends(get_current_user),
 ) -> dict:
-    """Retrieve a consultation result by session_id within the caller's org_id."""
+    """Retrieve a consultation status/result by session_id within the caller's org_id."""
     org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
     result = await get_consultation(session_id, org_id=org_id)
     if result is None:

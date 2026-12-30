@@ -51,11 +51,21 @@ export interface TranscriptChunk {
   message?: string;
 }
 
+export type ConsultationStatus = "queued" | "running" | "succeeded" | "failed";
+
+export type FailureReason =
+  | "llm_unavailable"
+  | "llm_timeout"
+  | "invalid_model_output"
+  | "transcription_empty";
+
 // --- Consultation Result (finalized) ---
 export interface ConsultationResult {
   session_id: string;
   patient_id: string;
-  soap: SOAPNote;
+  status?: ConsultationStatus;
+  failure_reason?: FailureReason | null;
+  soap: SOAPNote | null;
   billing_codes: BillingCode[];
   intents: ClinicalIntent[];
   safety_flags: SafetyFlag[];
@@ -65,6 +75,13 @@ export interface ConsultationResult {
   fhir_bundle: Record<string, unknown> | null;
   confidence_score: number;
   created_at: string;
+}
+
+export interface ConsultationJobAccepted {
+  job_id: number;
+  session_id: string;
+  status: ConsultationStatus;
+  status_url: string;
 }
 
 // --- Patient ---
