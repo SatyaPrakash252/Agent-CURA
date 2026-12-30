@@ -9,6 +9,9 @@ langchain
 langchain-groq
 langchain-core
 supabase
+sqlalchemy
+psycopg2-binary
+alembic
 python-multipart
 websockets
 PyJWT
