@@ -11,13 +11,32 @@ import SafetyAlerts from '../../components/clinical/SafetyAlerts';
 import Button from '../../components/ui/Button';
 import Loader from '../../components/ui/Loader';
 import { ToastContainer } from '../../components/ui/Toast';
-import { API_V1 } from '../../lib/constants';
+import { API_BASE_URL, API_V1 } from '../../lib/constants';
 import { authFetch } from '../../lib/authClient';
 import { useToast } from '../../hooks/useToast';
 import { generateReport } from '../../lib/generateReport';
-import type { SpeakerSegment, TranscriptChunk, ConsultationResult } from '../../types';
+import type {
+  SpeakerSegment,
+  TranscriptChunk,
+  ConsultationResult,
+  FailureReason,
+} from '../../types';
 
 type View = 'record' | 'results';
+
+const FAILURE_REASON_MESSAGES: Record<FailureReason, string> = {
+  llm_unavailable: 'The clinical AI service is temporarily unavailable. Your transcript is preserved below — please retry.',
+  llm_timeout: 'The clinical AI service timed out before finishing the SOAP note. Your transcript is preserved below — please retry.',
+  invalid_model_output: 'The AI returned an unreadable note structure. Your transcript is preserved below — please retry.',
+  transcription_empty: 'No spoken transcript text was captured to summarize.',
+};
+
+function genIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `cura-idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 function genPatientId() {
   return `PAT-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -35,7 +54,16 @@ export default function ConsultationPage() {
   const [processingStage, setProcessingStage] = useState('');
   const segmentCounterRef = useRef(0);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const idempotencyKeyRef = useRef('');
+  const isMountedRef = useRef(true);
   const { toasts, dismissToast, success: toastSuccess, error: toastError } = useToast();
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Patient Registration Details Mode & Fields
   const [patientMode, setPatientMode] = useState<'select' | 'new'>('new');
@@ -142,6 +170,7 @@ export default function ConsultationPage() {
     setSegments([]);
     setResult(null);
     setSessionId('');
+    idempotencyKeyRef.current = '';
     if (patientMode === 'new') {
       setPatientId(genPatientId());
       setPatientName('');
@@ -178,7 +207,7 @@ export default function ConsultationPage() {
     toastSuccess('Swapped all speakers (Doctor ↔ Patient)!');
   };
 
-  const handleFinalize = async () => {
+  const handleFinalize = async (forceNewAttempt = false) => {
     if (segments.length === 0) {
       toastError('Cannot finalize: No transcription segments captured yet.');
       return;
@@ -209,23 +238,30 @@ export default function ConsultationPage() {
     setView('results');
     setProcessingStage('Scribe');
 
+    if (forceNewAttempt || !idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = genIdempotencyKey();
+    }
+    const finalSessionId = forceNewAttempt || !sessionId ? genSessionId() : sessionId;
+    if (finalSessionId !== sessionId) {
+      setSessionId(finalSessionId);
+    }
+
+    const stageTimer = setInterval(() => {
+      setProcessingStage((prev) => {
+        if (prev === 'Scribe') return 'Auditor';
+        if (prev === 'Auditor') return 'Billing';
+        return prev;
+      });
+    }, 3000);
 
     try {
       const transcript = segments.map((s) => `${s.speaker}: ${s.text}`).join('\n');
-      const finalSessionId = sessionId || genSessionId();
-
-      // Simulate stage progression
-      const stageTimer = setInterval(() => {
-        setProcessingStage((prev) => {
-          if (prev === 'Scribe') return 'Auditor';
-          if (prev === 'Auditor') return 'Billing';
-          return prev;
-        });
-      }, 3000);
-
       const res = await authFetch(`${API_V1}/consultation/finalize`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKeyRef.current,
+        },
         body: JSON.stringify({
           session_id: finalSessionId,
           patient_id: patientId,
@@ -239,23 +275,66 @@ export default function ConsultationPage() {
         }),
       });
 
-      clearInterval(stageTimer);
-
-      if (res.ok) {
-        const data = await res.json();
-        setResult(data);
-        toastSuccess('Consultation finalized successfully!');
-        // Refresh local listings
-        fetchExistingPatients();
-      } else {
+      if (!res.ok) {
         const errorText = await res.text();
         console.error('Finalize error:', res.status, errorText);
         toastError(`Finalization failed: ${res.status === 401 ? 'Authentication required' : 'Server error. Please try again.'}`);
+        return;
       }
+
+      const payload = await res.json();
+
+      // Synchronous result path (backward compatible)
+      if (!payload.status_url) {
+        idempotencyKeyRef.current = '';
+        setResult(payload);
+        if (payload.status === 'failed') {
+          toastError(
+            (payload.failure_reason && FAILURE_REASON_MESSAGES[payload.failure_reason as FailureReason]) ||
+              'Consultation processing failed.'
+          );
+        } else {
+          toastSuccess('Consultation finalized successfully!');
+          fetchExistingPatients();
+        }
+        return;
+      }
+
+      // Async 202 polling path
+      const statusUrl = payload.status_url.startsWith('http')
+        ? payload.status_url
+        : `${API_BASE_URL}${payload.status_url}`;
+      const maxPolls = 60;
+      for (let i = 0; i < maxPolls; i++) {
+        if (!isMountedRef.current) return;
+        await new Promise((r) => setTimeout(r, 1500));
+        if (!isMountedRef.current) return;
+        const pollRes = await authFetch(statusUrl);
+        if (!pollRes.ok) continue;
+        const pollData: ConsultationResult = await pollRes.json();
+        if (pollData.status === 'queued' || pollData.status === 'running') {
+          continue;
+        }
+        idempotencyKeyRef.current = '';
+        setResult(pollData);
+        if (pollData.status === 'failed') {
+          toastError(
+            (pollData.failure_reason && FAILURE_REASON_MESSAGES[pollData.failure_reason]) ||
+              'Consultation processing failed.'
+          );
+        } else {
+          toastSuccess('Consultation finalized successfully!');
+          fetchExistingPatients();
+        }
+        return;
+      }
+
+      toastError('Processing is taking longer than expected. Check Consultation History shortly or retry.');
     } catch (err) {
       console.error('Finalize network error:', err);
-      toastError('Network error. Is the backend running?');
+      toastError('Network error. Click Finalize again to retry safely.');
     } finally {
+      clearInterval(stageTimer);
       setIsProcessing(false);
       setProcessingStage('');
     }
@@ -581,7 +660,7 @@ export default function ConsultationPage() {
               </Button>
             )}
             <div className="flex-1" />
-            <Button variant="primary" size="sm" onClick={handleFinalize}
+            <Button variant="primary" size="sm" onClick={() => handleFinalize(false)}
               disabled={segments.length === 0 || isRecording || isProcessing}>
               {isProcessing ? 'Processing…' : 'Finalize →'}
             </Button>
@@ -621,7 +700,39 @@ export default function ConsultationPage() {
             </div>
           )}
 
-          {result && (
+          {result && result.status === 'failed' && (
+            <div className="surface p-6 space-y-4 border border-red-500/20">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[15px] font-semibold text-red-400">
+                    Consultation Note Could Not Be Generated
+                  </p>
+                  <p className="text-[13px] text-[#a1a1aa] mt-1">
+                    {(result.failure_reason && FAILURE_REASON_MESSAGES[result.failure_reason]) ||
+                      'Clinical note generation failed safely without modifying clinical data.'}
+                  </p>
+                </div>
+                <Button variant="primary" size="sm" onClick={() => handleFinalize(true)} disabled={isProcessing}>
+                  Retry Finalize
+                </Button>
+              </div>
+              {result.raw_transcript && (
+                <div className="rounded-lg border border-white/[0.06] bg-black/30 p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#71717a] mb-1.5">
+                    Preserved Raw Transcript
+                  </p>
+                  <p className="text-[12.5px] text-[#d4d4d8] whitespace-pre-wrap max-h-48 overflow-y-auto">
+                    {result.raw_transcript}
+                  </p>
+                </div>
+              )}
+              <button onClick={() => setView('record')} className="text-[12.5px] text-[#6366f1] hover:text-[#818cf8] font-medium transition-colors">
+                ← Back to recording
+              </button>
+            </div>
+          )}
+
+          {result && result.status !== 'failed' && (
             <>
               {/* Summary bar */}
               <div className="surface px-5 py-4 flex items-center justify-between">
