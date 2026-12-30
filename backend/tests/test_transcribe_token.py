@@ -32,8 +32,7 @@ def client_and_settings(monkeypatch):
         patch("app.services.transcriber.load_model"),
         patch("app.services.transcriber.is_model_loaded", return_value=True),
         patch("app.middleware.auth.bootstrap_admin_user", new_callable=AsyncMock),
-        patch("app.models.database.init_db"),
-        patch("app.models.database.sync_sqlite_to_supabase", new_callable=AsyncMock),
+        patch("app.models.database.check_db_connection", new_callable=AsyncMock, return_value=True),
     ):
         from app.main import create_app
 

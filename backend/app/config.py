@@ -51,6 +51,13 @@ class Settings(BaseSettings):
     SUPABASE_KEY: str | None = None  # Deprecated anon key; service role required
     DEEPGRAM_API_KEY: str | None = None
 
+    # --- Postgres Database (Supabase Pooler for app, Direct for Alembic migrations) ---
+    DATABASE_URL: str = ""
+    DIRECT_URL: str = ""
+    DB_POOL_SIZE: int = 5
+    DB_MAX_OVERFLOW: int = 5
+    DB_CONNECT_TIMEOUT: int = 5
+
     # --- LLM Models (Groq) ---
     LLM_MODEL_SCRIBE: str = "openai/gpt-oss-120b"
     LLM_MODEL_AUDITOR: str = "openai/gpt-oss-20b"

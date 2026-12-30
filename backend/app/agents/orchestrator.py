@@ -15,6 +15,7 @@ from app.agents.billing import BillingAgent
 from app.agents.diarizer_refiner import DiarizerRefinerAgent
 from app.agents.scribe import ScribeAgent
 from app.config import DEFAULT_ORG_ID, get_settings
+from app.core.errors import DatabaseUnavailable
 from app.models.database import save_consultation
 from app.models.schemas import (
     BillingCode,
@@ -264,6 +265,8 @@ class Orchestrator:
         # --- Save to database ---
         try:
             await save_consultation(session_id, patient_id, result, org_id=org_id)
+        except DatabaseUnavailable:
+            raise
         except Exception as e:
             logger.error("[%s] Failed to save consultation to DB: %s", session_id, e)
 

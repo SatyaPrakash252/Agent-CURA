@@ -3,13 +3,13 @@ Additional unit tests for Phase 1 API routes (consultation, patients, FHIR,
 database explorer, and WebSocket helpers) to keep app/api/* coverage above 70%.
 """
 
-import sqlite3
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.config import get_settings
+from app.core.errors import DatabaseUnavailable
 from app.middleware.auth import create_access_token
 from app.models.schemas import BillingCode, ConsultationResult, SOAPNote
 
@@ -31,8 +31,7 @@ def api_client(monkeypatch):
         patch("app.services.transcriber.load_model"),
         patch("app.services.transcriber.is_model_loaded", return_value=True),
         patch("app.middleware.auth.bootstrap_admin_user", new_callable=AsyncMock),
-        patch("app.models.database.init_db"),
-        patch("app.models.database.sync_sqlite_to_supabase", new_callable=AsyncMock),
+        patch("app.models.database.check_db_connection", new_callable=AsyncMock, return_value=True),
     ):
         from app.main import create_app
 
@@ -132,6 +131,40 @@ class TestConsultationRoutes:
         assert r.status_code == 200
         assert r.json()["resourceType"] == "Bundle"
 
+    @patch("app.api.routes_consultation.get_recent_consultations", new_callable=AsyncMock)
+    def test_consultation_list_pagination_and_db_unavailable_503(
+        self, mock_recent, mock_get_user, api_client
+    ):
+        mock_get_user.return_value = {"username": "dr_cov", "role": "doctor", "is_active": True}
+
+        mock_recent.return_value = [
+            {"session_id": "s-2", "created_at": "2026-12-30T10:02:00+00:00"},
+            {"session_id": "s-1", "created_at": "2026-12-30T10:01:00+00:00"},
+            {"session_id": "s-0", "created_at": "2026-12-30T10:00:00+00:00"},
+        ]
+        paged = api_client.get("/api/v1/consultation/?limit=2", headers=_headers())
+        assert paged.status_code == 200
+        assert len(paged.json()) == 2
+        assert paged.headers["X-Next-Cursor"] == "2026-12-30T10:01:00+00:00"
+
+        # Exceeding max limit (100) must fail schema validation
+        assert (
+            api_client.get("/api/v1/consultation/?limit=101", headers=_headers()).status_code == 422
+        )
+
+        # Invalid cursor must fail with 400
+        mock_recent.side_effect = ValueError("Invalid cursor timestamp")
+        assert (
+            api_client.get("/api/v1/consultation/?cursor=bad-date", headers=_headers()).status_code
+            == 400
+        )
+
+        # Unreachable DB must surface as 503 rather than falling back or returning []
+        mock_recent.side_effect = DatabaseUnavailable("down")
+        unavail = api_client.get("/api/v1/consultation/", headers=_headers())
+        assert unavail.status_code == 503
+        assert unavail.json()["detail"] == "Database is temporarily unavailable"
+
 
 @patch("app.middleware.auth.get_user_by_username", new_callable=AsyncMock)
 class TestPatientRoutes:
@@ -217,9 +250,7 @@ class TestFhirRoutes:
 
 @patch("app.middleware.auth.get_user_by_username", new_callable=AsyncMock)
 class TestDatabaseAdminRoutes:
-    def test_database_invalid_table_and_sqlite_paths(
-        self, mock_get_user, api_client, tmp_path, monkeypatch
-    ):
+    def test_database_invalid_table_and_postgres_explorer_paths(self, mock_get_user, api_client):
         mock_get_user.return_value = {"username": "admin", "role": "admin", "is_active": True}
         headers = _headers("admin", "admin")
 
@@ -232,17 +263,18 @@ class TestDatabaseAdminRoutes:
             == 400
         )
 
-        db_path = tmp_path / "test_admin.db"
-        conn = sqlite3.connect(db_path)
-        conn.execute(
-            "CREATE TABLE patients (id INTEGER PRIMARY KEY AUTOINCREMENT, patient_id TEXT)"
-        )
-        conn.execute("INSERT INTO patients (patient_id) VALUES ('PAT-1')")
-        conn.commit()
-        conn.close()
-
-        monkeypatch.setattr("app.api.routes_database.DB_FILE", str(db_path))
-        with patch("app.api.routes_database.is_supabase_available", return_value=False):
+        with (
+            patch(
+                "app.api.routes_database.get_table_rows",
+                new_callable=AsyncMock,
+                return_value=[{"id": 1, "patient_id": "PAT-1"}],
+            ),
+            patch(
+                "app.api.routes_database.delete_table_row_by_id",
+                new_callable=AsyncMock,
+                side_effect=[True, False],
+            ),
+        ):
             rows_resp = api_client.get("/api/v1/database/tables/patients", headers=headers)
             assert rows_resp.status_code == 200
             assert len(rows_resp.json()) == 1
@@ -340,8 +372,11 @@ class TestWsAudioHelpersAndControls:
             patch("app.services.transcriber.load_model"),
             patch("app.services.transcriber.is_model_loaded", return_value=True),
             patch("app.middleware.auth.bootstrap_admin_user", new_callable=AsyncMock),
-            patch("app.models.database.init_db"),
-            patch("app.models.database.sync_sqlite_to_supabase", new_callable=AsyncMock),
+            patch(
+                "app.models.database.check_db_connection",
+                new_callable=AsyncMock,
+                return_value=True,
+            ),
             patch(
                 "app.api.ws_audio.websockets.connect", new_callable=AsyncMock, return_value=fake_dg
             ),

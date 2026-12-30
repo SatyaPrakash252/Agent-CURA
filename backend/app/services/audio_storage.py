@@ -10,8 +10,11 @@ import logging
 import os
 import wave
 
-from app.config import DEFAULT_ORG_ID
-from app.models.database import get_supabase, save_audio_metadata
+from supabase import Client, create_client
+
+from app.config import DEFAULT_ORG_ID, get_settings
+from app.core.errors import DatabaseUnavailable
+from app.models.database import save_audio_metadata
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +22,14 @@ STORAGE_BUCKET = "audio-recordings"
 LOCAL_AUDIO_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "data", "audio"
 )
+
+
+def _get_storage_client() -> Client:
+    """Create a Supabase Storage client using the server-side service role key."""
+    settings = get_settings()
+    if not settings.SUPABASE_URL or not settings.SUPABASE_SERVICE_ROLE_KEY:
+        raise RuntimeError("Supabase storage credentials not configured")
+    return create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_ROLE_KEY)
 
 
 def _bytes_to_wav(audio_bytes: bytes, sample_rate: int) -> bytes:
@@ -83,7 +94,7 @@ async def save_audio_to_storage(
         # Try Supabase Storage
         try:
             file_path = f"{patient_id}/{session_id}.{ext}"
-            client = get_supabase()
+            client = _get_storage_client()
             try:
                 client.storage.from_(STORAGE_BUCKET).upload(
                     path=file_path,
@@ -129,6 +140,8 @@ async def save_audio_to_storage(
         )
         return file_url
 
+    except DatabaseUnavailable:
+        raise
     except Exception as e:
         logger.error("Failed to save audio for session %s: %s", session_id, e)
         return ""

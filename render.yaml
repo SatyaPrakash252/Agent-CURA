@@ -25,6 +25,10 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
       - key: DEEPGRAM_API_KEY
         sync: false
       - key: JWT_SECRET_KEY

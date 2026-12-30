@@ -10,20 +10,21 @@ Tests for Phase 2 authentication hardening:
 """
 
 import logging
-import sqlite3
 from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app.config import Settings, get_settings
 from app.middleware.auth import decode_token, hash_password, verify_password
 
 
 @pytest.fixture
-def auth_client(monkeypatch, tmp_path):
-    db_file = tmp_path / "auth_flow.db"
+def auth_client(monkeypatch, postgres_db):
+    db_url, pg_engine = postgres_db
     monkeypatch.setenv("APP_ENV", "test")
+    monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
     monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
@@ -38,21 +39,17 @@ def auth_client(monkeypatch, tmp_path):
     get_settings.cache_clear()
 
     from app.api import routes_auth
-    from app.models import database
 
     routes_auth._failed_logins.clear()
-    monkeypatch.setattr(database, "DB_FILE", str(db_file))
-    monkeypatch.setattr(database, "_local_db_initialized", False)
 
     with (
         patch("app.services.transcriber.load_model"),
         patch("app.services.transcriber.is_model_loaded", return_value=True),
-        patch("app.models.database.is_supabase_available", return_value=False),
     ):
         from app.main import create_app
 
         with TestClient(create_app()) as client:
-            yield client, db_file
+            yield client, pg_engine
 
     get_settings.cache_clear()
 
@@ -97,7 +94,7 @@ def test_rejects_passwords_exceeding_72_bytes(auth_client):
 
 
 def test_login_refresh_rotation_and_logout_flow(auth_client):
-    client, db_file = auth_client
+    client, pg_engine = auth_client
 
     # Sign up a regular clinician
     signup_resp = client.post(
@@ -125,9 +122,8 @@ def test_login_refresh_rotation_and_logout_flow(auth_client):
     assert claims["exp"] - claims["iat"] == 3600
 
     # Refresh token stored in DB must be hashed (raw token must NOT be stored)
-    conn = sqlite3.connect(db_file)
-    rows = conn.execute("SELECT token_hash FROM refresh_tokens").fetchall()
-    conn.close()
+    with pg_engine.connect() as conn:
+        rows = conn.execute(text("SELECT token_hash FROM public.refresh_tokens")).fetchall()
     assert len(rows) >= 1
     assert all(r[0] != signup_data["refresh_token"] for r in rows)
 
@@ -222,9 +218,10 @@ def test_admin_bootstrap_forces_password_change_on_first_login(auth_client):
     assert allowed.status_code == 200
 
 
-def test_production_signup_is_invitation_only(monkeypatch, tmp_path):
-    db_file = tmp_path / "prod_invite.db"
+def test_production_signup_is_invitation_only(monkeypatch, postgres_db):
+    db_url, _pg_engine = postgres_db
     monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DATABASE_URL", db_url)
     monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
     monkeypatch.setenv("SUPABASE_URL", "https://test.supabase.co")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
@@ -236,15 +233,9 @@ def test_production_signup_is_invitation_only(monkeypatch, tmp_path):
     monkeypatch.setenv("SIGNUP_INVITE_CODE", "INVITE-ONLY-2026")
     get_settings.cache_clear()
 
-    from app.models import database
-
-    monkeypatch.setattr(database, "DB_FILE", str(db_file))
-    monkeypatch.setattr(database, "_local_db_initialized", False)
-
     with (
         patch("app.services.transcriber.load_model"),
         patch("app.services.transcriber.is_model_loaded", return_value=True),
-        patch("app.models.database.is_supabase_available", return_value=False),
     ):
         from app.main import create_app
 
@@ -327,7 +318,7 @@ def test_failed_login_lockout_returns_429_for_15_minutes(auth_client, monkeypatc
 
 
 def test_auth_events_audit_logged_and_no_secrets_in_logs(auth_client, caplog):
-    client, db_file = auth_client
+    client, pg_engine = auth_client
     caplog.set_level(logging.DEBUG)
 
     secret_pw = "FixtureSecretPass!789"
@@ -388,15 +379,14 @@ def test_auth_events_audit_logged_and_no_secrets_in_logs(auth_client, caplog):
     assert lo_resp.status_code == 200
 
     # Verify audit_log captured all auth actions with user_agent & ip_address
-    conn = sqlite3.connect(db_file)
-    actions = conn.execute(
-        "SELECT action, ip_address, details FROM audit_log WHERE username = ?",
-        ("dr_audit",),
-    ).fetchall()
-    conn.close()
+    with pg_engine.connect() as conn:
+        actions = conn.execute(
+            text("SELECT action, ip_address, details FROM public.audit_log WHERE username = :u"),
+            {"u": "dr_audit"},
+        ).fetchall()
     action_names = {row[0] for row in actions}
     assert {"signup", "failed_login", "login", "password_change", "logout"}.issubset(action_names)
-    assert all("CuraTestBrowser/9.0" in (row[2] or "") for row in actions)
+    assert all("CuraTestBrowser/9.0" in str(row[2] or "") for row in actions)
 
     # Assert NO password, token, or bcrypt hash appeared in captured logs
     log_text = caplog.text

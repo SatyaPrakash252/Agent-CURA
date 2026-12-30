@@ -66,3 +66,33 @@ Because Phase 2 replaces SHA-256 password hashing with bcrypt:
    - Ensure `JWT_EXPIRY_MINUTES` = `60` and `REFRESH_TOKEN_EXPIRE_DAYS` = `7`.
    - Set `SIGNUP_INVITE_CODE` to a secret invite code if you want clinicians to self-register; leave it unset to disable public signup in production.
 
+---
+
+## Phase 3 — One Database, Alembic Migrations & Normalized Schema
+
+### 1. Set Postgres Connection Strings in Render and Local `.env`
+CURA now stores all relational data exclusively in PostgreSQL (the ephemeral SQLite fallback and startup sync are removed):
+1. Open **Supabase Dashboard** → your project → **Connect** (top bar) or **Project Settings → Database**.
+2. Copy the **Transaction pooler** URI (`port 6543`):
+   - Set `DATABASE_URL` in **Render Dashboard → Environment** (and your local `.env` if pointing at Supabase) to this port `6543` URI.
+   - Because `psycopg2` connects directly to Supavisor in transaction mode, `app/models/database.py` automatically uses `NullPool` whenever port `6543` (or `pgbouncer=true`) is present.
+3. Copy the **Direct connection** URI (`port 5432`) for running schema migrations:
+   - Set `DIRECT_URL` locally when running Alembic migrations (or use the Session pooler URI on port `5432` if your local network is IPv4-only).
+
+### 2. Run Alembic Migrations Once Against Supabase
+1. Set `DIRECT_URL` in your shell to your Supabase port `5432` URI (and `DATABASE_URL` if needed).
+2. If your Supabase project already has the Phase 1–2 manual SQL migrations (`001`–`004`) applied, stamp the baseline first and then upgrade to head:
+   ```bash
+   alembic -c backend/alembic.ini stamp 0001_baseline
+   alembic -c backend/alembic.ini upgrade head
+   ```
+   *(On a brand-new empty database such as `docker compose up -d db`, omit `stamp` and run `alembic -c backend/alembic.ini upgrade head` directly.)*
+3. `0002_normalize_consultations` automatically copies existing `consultations.fhir_payload` billing codes, intents, safety flags, speaker segments, and SOAP notes into the normalized child tables before renaming the document column to `fhir_bundle`.
+
+### 3. Local Postgres Development (`docker compose`)
+Start only Postgres locally before running repository tests:
+```bash
+docker compose up -d db
+```
+Tests default to `postgresql://postgres:postgres@localhost:5432/cura` (or `TEST_DATABASE_URL`) and never touch remote Supabase databases.
+
