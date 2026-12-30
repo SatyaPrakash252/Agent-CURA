@@ -9,10 +9,11 @@ import contextlib
 import logging
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
 from app.agents.orchestrator import Orchestrator
 from app.config import DEFAULT_ORG_ID
+from app.core.errors import DatabaseUnavailable
 from app.middleware.auth import get_current_user
 from app.models.database import (
     create_patient,
@@ -143,6 +144,8 @@ async def finalize_consultation(
                 },
             )
         return result
+    except (HTTPException, DatabaseUnavailable):
+        raise
     except Exception as e:
         logger.error("Consultation finalization failed: %s", e)
         raise HTTPException(
@@ -220,11 +223,27 @@ async def get_consultation_fhir(
 
 @router.get("/")
 async def list_recent_consultations(
+    response: Response,
+    limit: int = Query(default=20, ge=1, le=100, description="Max results per page"),
+    cursor: str | None = Query(
+        default=None, description="ISO timestamp cursor from previous item's created_at"
+    ),
     user: dict = Depends(get_current_user),
 ) -> list[dict]:
-    """Fetch the 20 most recent consultations within the caller's org_id."""
+    """Fetch recent consultations within the caller's org_id using cursor pagination."""
     org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
-    return await get_recent_consultations(limit=20, org_id=org_id)
+    try:
+        rows = await get_recent_consultations(limit=limit + 1, cursor=cursor, org_id=org_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if len(rows) > limit:
+        page = rows[:limit]
+        next_cursor = page[-1].get("created_at")
+        if next_cursor:
+            response.headers["X-Next-Cursor"] = next_cursor
+        return page
+    return rows
 
 
 @router.get("/stats/dashboard")
