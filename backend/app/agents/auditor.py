@@ -6,14 +6,15 @@ Uses a configurable Groq LLM (defaulting to settings.LLM_MODEL_AUDITOR).
 """
 
 import logging
+from types import SimpleNamespace
 
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_groq import ChatGroq
 
 from app.config import get_settings
 from app.core.errors import AppError, LLMInvalidOutput, TranscriptionEmpty
 from app.core.retry import call_llm_with_resilience
+from app.llm.provider import GroqProvider, LLMProvider
 from app.models.schemas import SafetyFlag, SOAPNote
 
 logger = logging.getLogger(__name__)
@@ -80,16 +81,14 @@ class AuditorAgent:
     by cross-referencing against the original transcript.
     """
 
-    def __init__(self) -> None:
-        """Initialize the Auditor agent with Groq LLM from settings."""
+    def __init__(self, provider: LLMProvider | None = None) -> None:
+        """Initialize the Auditor agent with a swappable LLMProvider from settings."""
         settings = get_settings()
-        self._llm = ChatGroq(
-            api_key=settings.GROQ_API_KEY,
-            model_name=settings.LLM_MODEL_AUDITOR,
-            temperature=0.0,
-            max_tokens=1536,
-            request_timeout=settings.LLM_TIMEOUT_SECONDS,
-        )
+        self._provider: LLMProvider = provider if provider is not None else GroqProvider()
+        self._model_name = settings.LLM_MODEL_AUDITOR
+        self._max_tokens = 1536
+        self._max_retries = settings.LLM_MAX_RETRIES
+        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
         self._prompt = ChatPromptTemplate.from_messages(
             [
                 ("system", AUDITOR_SYSTEM_PROMPT),
@@ -97,9 +96,21 @@ class AuditorAgent:
             ]
         )
         self._parser = JsonOutputParser()
-        self._chain = self._prompt | self._llm | self._parser
-        self._max_retries = settings.LLM_MAX_RETRIES
-        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
+        if isinstance(self._provider, GroqProvider):
+            self._llm = self._provider.build_llm(
+                model=self._model_name,
+                max_tokens=self._max_tokens,
+                temperature=0.0,
+                timeout_seconds=self._timeout_seconds,
+            )
+            self._default_chain = self._prompt | self._llm | self._parser
+        else:
+            self._llm = SimpleNamespace(
+                model_name=self._model_name,
+                request_timeout=self._timeout_seconds,
+            )
+            self._default_chain = None
+        self._chain = self._default_chain
 
     async def audit_soap(self, soap: SOAPNote, transcript: str) -> dict:
         """
@@ -117,15 +128,30 @@ class AuditorAgent:
             }
 
         async def _invoke() -> dict:
-            raw = await self._chain.ainvoke(
-                {
-                    "subjective": soap.subjective,
-                    "objective": soap.objective,
-                    "assessment": soap.assessment,
-                    "plan": soap.plan,
-                    "transcript": transcript,
-                }
-            )
+            if self._chain is not self._default_chain and self._chain is not None:
+                raw = await self._chain.ainvoke(
+                    {
+                        "subjective": soap.subjective,
+                        "objective": soap.objective,
+                        "assessment": soap.assessment,
+                        "plan": soap.plan,
+                        "transcript": transcript,
+                    }
+                )
+            else:
+                messages = self._prompt.format_messages(
+                    subjective=soap.subjective,
+                    objective=soap.objective,
+                    assessment=soap.assessment,
+                    plan=soap.plan,
+                    transcript=transcript,
+                )
+                raw = await self._provider.complete_json(
+                    str(messages[0].content),
+                    str(messages[1].content),
+                    model=self._model_name,
+                    max_tokens=self._max_tokens,
+                )
             if not isinstance(raw, dict):
                 raise LLMInvalidOutput("Auditor output must be a JSON object")
             return raw

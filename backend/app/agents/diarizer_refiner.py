@@ -7,14 +7,15 @@ Determines clinical roles (Doctor vs Patient) based on the dialogue context.
 """
 
 import logging
+from types import SimpleNamespace
 
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_groq import ChatGroq
 
 from app.config import get_settings
 from app.core.errors import AppError, LLMInvalidOutput
 from app.core.retry import call_llm_with_resilience
+from app.llm.provider import GroqProvider, LLMProvider
 from app.models.schemas import SpeakerSegment
 
 logger = logging.getLogger(__name__)
@@ -60,16 +61,14 @@ class DiarizerRefinerAgent:
     the conversation context using Groq.
     """
 
-    def __init__(self) -> None:
-        """Initialize the Refiner agent with Groq LLM from settings."""
+    def __init__(self, provider: LLMProvider | None = None) -> None:
+        """Initialize the Refiner agent with a swappable LLMProvider from settings."""
         settings = get_settings()
-        self._llm = ChatGroq(
-            api_key=settings.GROQ_API_KEY,
-            model_name=settings.LLM_MODEL_REFINER,
-            temperature=0.0,
-            max_tokens=1024,
-            request_timeout=settings.LLM_TIMEOUT_SECONDS,
-        )
+        self._provider: LLMProvider = provider if provider is not None else GroqProvider()
+        self._model_name = settings.LLM_MODEL_REFINER
+        self._max_tokens = 1024
+        self._max_retries = settings.LLM_MAX_RETRIES
+        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
         self._prompt = ChatPromptTemplate.from_messages(
             [
                 ("system", REFINER_SYSTEM_PROMPT),
@@ -77,9 +76,21 @@ class DiarizerRefinerAgent:
             ]
         )
         self._parser = JsonOutputParser()
-        self._chain = self._prompt | self._llm | self._parser
-        self._max_retries = settings.LLM_MAX_RETRIES
-        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
+        if isinstance(self._provider, GroqProvider):
+            self._llm = self._provider.build_llm(
+                model=self._model_name,
+                max_tokens=self._max_tokens,
+                temperature=0.0,
+                timeout_seconds=self._timeout_seconds,
+            )
+            self._default_chain = self._prompt | self._llm | self._parser
+        else:
+            self._llm = SimpleNamespace(
+                model_name=self._model_name,
+                request_timeout=self._timeout_seconds,
+            )
+            self._default_chain = None
+        self._chain = self._default_chain
 
     async def refine_segments(self, segments: list[SpeakerSegment]) -> list[SpeakerSegment]:
         """Refine speaker labels for dialogue segments; falls back to input labels on error."""
@@ -91,7 +102,16 @@ class DiarizerRefinerAgent:
         )
 
         async def _invoke() -> list[SpeakerSegment]:
-            result = await self._chain.ainvoke({"turns": turns_payload})
+            if self._chain is not self._default_chain and self._chain is not None:
+                result = await self._chain.ainvoke({"turns": turns_payload})
+            else:
+                messages = self._prompt.format_messages(turns=turns_payload)
+                result = await self._provider.complete_json(
+                    str(messages[0].content),
+                    str(messages[1].content),
+                    model=self._model_name,
+                    max_tokens=self._max_tokens,
+                )
             if not isinstance(result, dict):
                 raise LLMInvalidOutput("DiarizerRefiner output must be a JSON object")
             speakers = result.get("speakers", [])

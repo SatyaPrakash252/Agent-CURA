@@ -6,14 +6,15 @@ Uses a configurable Groq LLM (defaulting to settings.LLM_MODEL_BILLING).
 """
 
 import logging
+from types import SimpleNamespace
 
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_groq import ChatGroq
 
 from app.config import get_settings
 from app.core.errors import AppError, LLMInvalidOutput
 from app.core.retry import call_llm_with_resilience
+from app.llm.provider import GroqProvider, LLMProvider
 from app.models.schemas import BillingCode, ClinicalIntent, SOAPNote
 from app.utils.icd10_lookup import lookup_code
 
@@ -73,16 +74,14 @@ class BillingAgent:
     with cross-reference validation against the local ICD-10 lookup.
     """
 
-    def __init__(self) -> None:
-        """Initialize the Billing agent with Groq LLM from settings."""
+    def __init__(self, provider: LLMProvider | None = None) -> None:
+        """Initialize the Billing agent with a swappable LLMProvider from settings."""
         settings = get_settings()
-        self._llm = ChatGroq(
-            api_key=settings.GROQ_API_KEY,
-            model_name=settings.LLM_MODEL_BILLING,
-            temperature=0.0,
-            max_tokens=1536,
-            request_timeout=settings.LLM_TIMEOUT_SECONDS,
-        )
+        self._provider: LLMProvider = provider if provider is not None else GroqProvider()
+        self._model_name = settings.LLM_MODEL_BILLING
+        self._max_tokens = 1536
+        self._max_retries = settings.LLM_MAX_RETRIES
+        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
         self._prompt = ChatPromptTemplate.from_messages(
             [
                 ("system", BILLING_SYSTEM_PROMPT),
@@ -90,9 +89,21 @@ class BillingAgent:
             ]
         )
         self._parser = JsonOutputParser()
-        self._chain = self._prompt | self._llm | self._parser
-        self._max_retries = settings.LLM_MAX_RETRIES
-        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
+        if isinstance(self._provider, GroqProvider):
+            self._llm = self._provider.build_llm(
+                model=self._model_name,
+                max_tokens=self._max_tokens,
+                temperature=0.0,
+                timeout_seconds=self._timeout_seconds,
+            )
+            self._default_chain = self._prompt | self._llm | self._parser
+        else:
+            self._llm = SimpleNamespace(
+                model_name=self._model_name,
+                request_timeout=self._timeout_seconds,
+            )
+            self._default_chain = None
+        self._chain = self._default_chain
 
     def _validate_and_enrich_codes(self, raw_codes: list[dict]) -> list[BillingCode]:
         """
@@ -197,14 +208,28 @@ class BillingAgent:
             }
 
         async def _invoke() -> dict:
-            raw = await self._chain.ainvoke(
-                {
-                    "subjective": soap.subjective,
-                    "objective": soap.objective,
-                    "assessment": soap.assessment,
-                    "plan": soap.plan,
-                }
-            )
+            if self._chain is not self._default_chain and self._chain is not None:
+                raw = await self._chain.ainvoke(
+                    {
+                        "subjective": soap.subjective,
+                        "objective": soap.objective,
+                        "assessment": soap.assessment,
+                        "plan": soap.plan,
+                    }
+                )
+            else:
+                messages = self._prompt.format_messages(
+                    subjective=soap.subjective,
+                    objective=soap.objective,
+                    assessment=soap.assessment,
+                    plan=soap.plan,
+                )
+                raw = await self._provider.complete_json(
+                    str(messages[0].content),
+                    str(messages[1].content),
+                    model=self._model_name,
+                    max_tokens=self._max_tokens,
+                )
             if not isinstance(raw, dict):
                 raise LLMInvalidOutput("Billing output must be a JSON object")
             return raw
