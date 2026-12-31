@@ -25,10 +25,10 @@ from app.api.routes_patients import router as patients_router
 from app.api.ws_audio import router as ws_router
 from app.config import get_settings
 from app.core.errors import DatabaseUnavailable
-from app.middleware.auth import bootstrap_admin_user
+from app.middleware import auth as auth_middleware
 from app.middleware.rate_limiter import RateLimiterMiddleware
 from app.models.schemas import HealthResponse
-from app.services.transcriber import is_model_loaded, load_model
+from app.services import transcriber
 from app.worker import process_one_pending_job, run_worker_loop
 
 _TICK_MAX_PER_MINUTE = 6
@@ -70,7 +70,7 @@ async def lifespan(app: FastAPI):
     else:
         try:
             logger.info("No Deepgram API key — pre-loading local Whisper model...")
-            load_model()
+            transcriber.load_model()
             logger.info("Whisper model pre-loaded successfully.")
         except Exception as e:
             logger.error("Failed to pre-load Whisper model: %s", e)
@@ -78,7 +78,7 @@ async def lifespan(app: FastAPI):
 
     # Bootstrap admin user
     try:
-        await bootstrap_admin_user()
+        await auth_middleware.bootstrap_admin_user()
     except Exception as e:
         logger.error("Failed to bootstrap admin user: %s", e)
 
@@ -177,7 +177,7 @@ def create_app() -> FastAPI:
             current_settings.DEEPGRAM_API_KEY and len(current_settings.DEEPGRAM_API_KEY.strip()) > 0
         )
 
-        whisper_status = is_model_loaded() or deepgram_configured
+        whisper_status = transcriber.is_model_loaded() or deepgram_configured
 
         return HealthResponse(
             status="healthy",

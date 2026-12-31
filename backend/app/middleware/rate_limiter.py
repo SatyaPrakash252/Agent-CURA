@@ -6,12 +6,12 @@ to prevent BaseHTTPMiddleware from breaking WebSocket connection upgrades.
 Tracks request counts per client IP within a sliding window.
 """
 
-import time
 import logging
+import time
 from collections import defaultdict
 
-from starlette.types import ASGIApp, Scope, Receive, Send
 from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.config import get_settings
 
@@ -42,7 +42,7 @@ class RateLimiterMiddleware:
                 return forwarded.decode("utf-8").split(",")[0].strip()
             except Exception:
                 pass
-        
+
         client = scope.get("client")
         return client[0] if client else "unknown"
 
@@ -73,9 +73,7 @@ class RateLimiterMiddleware:
         window_start = now - self._window
 
         # Clean old entries
-        self._requests[client_ip] = [
-            t for t in self._requests[client_ip] if t > window_start
-        ]
+        self._requests[client_ip] = [t for t in self._requests[client_ip] if t > window_start]
 
         if len(self._requests[client_ip]) >= self._max_requests:
             logger.warning(
@@ -97,4 +95,3 @@ class RateLimiterMiddleware:
 
         self._requests[client_ip].append(now)
         await self.app(scope, receive, send)
-

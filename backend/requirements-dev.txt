@@ -1,7 +1,7 @@
-pytest
-pytest-asyncio
-pytest-cov
-ruff
-jiwer
-httpx
-alembic
+pytest==8.4.0
+pytest-asyncio==1.4.0
+pytest-cov==7.1.0
+ruff==0.17.6
+jiwer==4.0.0
+httpx==0.28.1
+alembic==1.19.2

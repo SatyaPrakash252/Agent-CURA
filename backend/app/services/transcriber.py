@@ -7,8 +7,8 @@ Provides dual-engine audio transcription:
 """
 
 import io
-import wave
 import logging
+import wave
 from pathlib import Path
 from typing import Any
 
@@ -94,7 +94,7 @@ def _convert_to_wav(audio_data: np.ndarray, sample_rate: int = 16000) -> bytes:
     wav_buffer = io.BytesIO()
     with wave.open(wav_buffer, "wb") as wav_file:
         wav_file.setnchannels(1)  # Mono
-        wav_file.setsampwidth(2)   # 16-bit (2 bytes per sample)
+        wav_file.setsampwidth(2)  # 16-bit (2 bytes per sample)
         wav_file.setframerate(sample_rate)
         wav_file.writeframes(pcm_data)
 
@@ -146,8 +146,10 @@ def _transcribe_deepgram(
             return []
 
         alternative = channels[0].get("alternatives", [{}])[0]
-        detected_language = payload.get("results", {}).get("channels", [{}])[0].get("detected_language", "en")
-        
+        detected_language = (
+            payload.get("results", {}).get("channels", [{}])[0].get("detected_language", "en")
+        )
+
         results = []
 
         # Parse structural paragraphs for highest diarization accuracy
@@ -159,18 +161,20 @@ def _transcribe_deepgram(
                 speaker_id = p.get("speaker", 0)
                 # Map speaker 0 -> Doctor, speaker 1 -> Patient (or alternate)
                 speaker_label = "Patient" if speaker_id == 1 else "Doctor"
-                
+
                 sentences = p.get("sentences", [])
                 p_text = " ".join([s.get("text", "") for s in sentences]).strip()
-                
+
                 if p_text:
-                    results.append({
-                        "text": p_text,
-                        "start": p.get("start", 0.0),
-                        "end": p.get("end", 0.0),
-                        "speaker": speaker_label,
-                        "language": detected_language,
-                    })
+                    results.append(
+                        {
+                            "text": p_text,
+                            "start": p.get("start", 0.0),
+                            "end": p.get("end", 0.0),
+                            "speaker": speaker_label,
+                            "language": detected_language,
+                        }
+                    )
         else:
             # Fall back to words list if paragraphs are not structured
             words = alternative.get("words", [])
@@ -188,13 +192,15 @@ def _transcribe_deepgram(
                         spk_label = "Patient" if current_speaker_id == 1 else "Doctor"
                         text_str = " ".join(current_text_words).strip()
                         if text_str:
-                            results.append({
-                                "text": text_str,
-                                "start": start_time,
-                                "end": w.get("start", 0.0),
-                                "speaker": spk_label,
-                                "language": detected_language,
-                            })
+                            results.append(
+                                {
+                                    "text": text_str,
+                                    "start": start_time,
+                                    "end": w.get("start", 0.0),
+                                    "speaker": spk_label,
+                                    "language": detected_language,
+                                }
+                            )
                         current_speaker_id = spk_id
                         current_text_words = []
                         start_time = w.get("start", 0.0)
@@ -205,24 +211,28 @@ def _transcribe_deepgram(
                     spk_label = "Patient" if current_speaker_id == 1 else "Doctor"
                     text_str = " ".join(current_text_words).strip()
                     if text_str:
-                        results.append({
-                            "text": text_str,
-                            "start": start_time,
-                            "end": words[-1].get("end", 0.0),
-                            "speaker": spk_label,
-                            "language": detected_language,
-                        })
+                        results.append(
+                            {
+                                "text": text_str,
+                                "start": start_time,
+                                "end": words[-1].get("end", 0.0),
+                                "speaker": spk_label,
+                                "language": detected_language,
+                            }
+                        )
             else:
                 # Absolute baseline fallback (no diarization)
                 transcript = alternative.get("transcript", "").strip()
                 if transcript:
-                    results.append({
-                        "text": transcript,
-                        "start": 0.0,
-                        "end": 2.0,
-                        "speaker": "Doctor",
-                        "language": detected_language,
-                    })
+                    results.append(
+                        {
+                            "text": transcript,
+                            "start": 0.0,
+                            "end": 2.0,
+                            "speaker": "Doctor",
+                            "language": detected_language,
+                        }
+                    )
 
         logger.info("Deepgram Cloud completed: extracted %d diarized segments", len(results))
         return results
@@ -232,9 +242,7 @@ def _transcribe_deepgram(
         return []
 
 
-def transcribe_audio(
-    audio_data: np.ndarray, language: str | None = None
-) -> list[dict]:
+def transcribe_audio(audio_data: np.ndarray, language: str | None = None) -> list[dict]:
     """
     Transcribe audio data using Deepgram Cloud STT (primary) or local Whisper (fallback).
 
@@ -253,12 +261,15 @@ def transcribe_audio(
             # Convert float32 array to 16-bit signed WAV bytes
             wav_bytes = _convert_to_wav(audio_data, sample_rate=16000)
             segments = _transcribe_deepgram(wav_bytes, settings.DEEPGRAM_API_KEY, language=language)
-            
+
             if segments:
                 return segments
             logger.warning("Deepgram returned empty segments. Falling back to local Whisper...")
         except Exception as e:
-            logger.error("Failsafe trigger: Deepgram Cloud failed (%s). Toggling local Whisper fallback...", e)
+            logger.error(
+                "Failsafe trigger: Deepgram Cloud failed (%s). Toggling local Whisper fallback...",
+                e,
+            )
 
     # 2. Failsafe Fallback: Local faster-whisper Model
     logger.info("Executing Local Whisper Failsafe Fallback...")

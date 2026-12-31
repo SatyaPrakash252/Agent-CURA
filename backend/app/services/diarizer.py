@@ -44,7 +44,7 @@ def _compute_frame_energies(audio_data: np.ndarray, frame_size: int) -> np.ndarr
     # Trim audio to exact multiple of frame_size
     trimmed = audio_data[: num_frames * frame_size]
     frames = trimmed.reshape(num_frames, frame_size)
-    energies = np.sqrt(np.mean(frames ** 2, axis=1))
+    energies = np.sqrt(np.mean(frames**2, axis=1))
     return energies
 
 
@@ -128,9 +128,7 @@ def diarize_segments(
     silence_threshold = mean_energy * SILENCE_ENERGY_RATIO
 
     # Detect silence gaps that might indicate speaker changes
-    silence_gaps = _detect_silence_gaps(
-        energies, sample_rate, FRAME_SIZE, silence_threshold
-    )
+    silence_gaps = _detect_silence_gaps(energies, sample_rate, FRAME_SIZE, silence_threshold)
 
     logger.info(
         "Detected %d silence gaps (threshold=%.4f, mean_energy=%.4f)",
@@ -160,12 +158,11 @@ def diarize_segments(
             continue
 
         # Skip very short segments
-        if (seg_end - seg_start) < MIN_SEGMENT_DURATION:
-            if results:
-                # Merge into the previous segment
-                results[-1].text += " " + seg_text
-                results[-1].end_time = seg_end
-                continue
+        if (seg_end - seg_start) < MIN_SEGMENT_DURATION and results:
+            # Merge into the previous segment
+            results[-1].text += " " + seg_text
+            results[-1].end_time = seg_end
+            continue
 
         # Check if any speaker change boundary falls before this segment
         while change_idx < len(change_times) and change_times[change_idx] <= seg_start:

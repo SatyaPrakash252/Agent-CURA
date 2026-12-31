@@ -4,9 +4,8 @@ Project Cura - Safety Service Tests.
 Tests PII redaction, clinical safety verification, and drug interaction checking.
 """
 
-import pytest
-from app.services.safety import CuraSafety
 from app.services.drug_safety import check_interactions, validate_dosage
+from app.services.safety import CuraSafety
 
 
 class TestPIIRedaction:

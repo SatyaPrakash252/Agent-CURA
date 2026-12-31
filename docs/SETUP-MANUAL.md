@@ -113,3 +113,22 @@ alembic -c backend/alembic.ini upgrade head
    - `CURA_INTERNAL_TICK_SECRET` = the exact same secret you set as `INTERNAL_TICK_SECRET` in Render.
 3. Without these secrets, [keepalive.yml](file:///d:/Agent-CURA/.github/workflows/keepalive.yml) exits cleanly without failing; once set, it triggers `POST /internal/tick` every 10 minutes.
 
+---
+
+## Phase 6 — Continuous Integration, CodeQL & Branch Protection
+
+### 1. Enable Branch Protection on `master` (require CI `test` check)
+1. Open your GitHub repository → **Settings → Branches** (or **Settings → Rules → Rulesets**).
+2. Click **Add branch protection rule** (or edit the existing rule) for branch name pattern `master`.
+3. Enable:
+   - **Require a pull request before merging** (so nothing lands without a PR).
+   - **Require status checks to pass before merging**, and search/select the `test` status check from [ci.yml](file:///d:/Agent-CURA/.github/workflows/ci.yml) (wait for one PR CI run if it does not appear immediately in the search box).
+   - **Require branches to be up to date before merging**.
+4. Save changes.
+
+### 2. Verify CodeQL & Dependabot Alerts
+- On a public GitHub repository, [codeql.yml](file:///d:/Agent-CURA/.github/workflows/codeql.yml) and [dependabot.yml](file:///d:/Agent-CURA/.github/dependabot.yml) run on GitHub's free tier without billing.
+- Keep the repository **public** so GitHub Actions minutes and CodeQL/Dependabot stay within the free allowance (private repositories cap Actions at 2,000 min/month).
+- Under **Settings → Security & analysis** (or **Code security**), verify **Dependabot alerts** and **Dependabot security updates** are enabled.
+
+

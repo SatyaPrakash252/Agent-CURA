@@ -99,7 +99,7 @@ DOSAGE_RANGES: dict[str, dict] = {
 
 def _normalize_drug(name: str) -> str:
     """Normalize a drug name to lowercase, stripping dosage info."""
-    return re.sub(r'\d+\s*(mg|ml|mcg|g)\b', '', name.lower()).strip()
+    return re.sub(r"\d+\s*(mg|ml|mcg|g)\b", "", name.lower()).strip()
 
 
 def _resolve_alias(name: str) -> str:
@@ -135,12 +135,14 @@ def check_interactions(medications: list[str]) -> list[dict]:
             interaction = DRUG_INTERACTIONS.get(key) or DRUG_INTERACTIONS.get((canon_b, canon_a))
 
             if interaction:
-                alerts.append({
-                    "drug_a": orig_a,
-                    "drug_b": orig_b,
-                    "severity": interaction["severity"],
-                    "description": interaction["description"],
-                })
+                alerts.append(
+                    {
+                        "drug_a": orig_a,
+                        "drug_b": orig_b,
+                        "severity": interaction["severity"],
+                        "description": interaction["description"],
+                    }
+                )
 
     return alerts
 
@@ -162,7 +164,7 @@ def validate_dosage(drug_name: str, dosage_text: str) -> dict | None:
         return None
 
     # Extract number from dosage text
-    match = re.search(r'(\d+(?:\.\d+)?)\s*(mg|g|ml|mcg)', dosage_text.lower())
+    match = re.search(r"(\d+(?:\.\d+)?)\s*(mg|g|ml|mcg)", dosage_text.lower())
     if not match:
         return None
 
