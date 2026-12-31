@@ -1,0 +1,55 @@
+{
+  "case_id": "hypertension-followup-02",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Home blood pressure readings averaging 132/82 mmHg. Denies headaches, dizziness, chest pain, shortness of breath, or ankle swelling.",
+    "objective": "Blood pressure 134/84 mmHg, pulse 76 bpm. Normal heart sounds on auscultation.",
+    "assessment": "Essential (primary) hypertension, well controlled.",
+    "plan": "Continue lisinopril 10 mg PO once daily. Counsel on low-sodium diet. Order basic metabolic panel in 3 months and routine follow-up."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 92,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "I10",
+        "description": "Essential (primary) hypertension",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Lisinopril 10 mg PO once daily",
+        "urgency": "routine"
+      },
+      {
+        "type": "LAB",
+        "item": "Basic metabolic panel in 3 months",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

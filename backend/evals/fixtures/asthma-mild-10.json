@@ -1,0 +1,55 @@
+{
+  "case_id": "asthma-mild-10",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Exertional mild wheezing and shortness of breath in cold air twice weekly, improving with rest.",
+    "objective": "SpO2 99%, RR 16. Mild bilateral end-expiratory wheezes with good air entry.",
+    "assessment": "Mild asthma with exercise-induced shortness of breath.",
+    "plan": "Use salbutamol inhaler 2 puffs 15 minutes prior to exertion and PRN wheezing."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 89,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "J45.909",
+        "description": "Unspecified asthma, uncomplicated",
+        "code_type": "ICD-10-CM"
+      },
+      {
+        "code": "R06.02",
+        "description": "Shortness of breath",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Salbutamol MDI 2 puffs PRN / pre-exercise",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

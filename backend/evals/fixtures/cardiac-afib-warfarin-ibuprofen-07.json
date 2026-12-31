@@ -1,0 +1,66 @@
+{
+  "case_id": "cardiac-afib-warfarin-ibuprofen-07",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Three weeks of right knee pain climbing stairs. Current medication includes warfarin 5 mg daily for atrial fibrillation.",
+    "objective": "BP 128/80 mmHg, pulse 74 bpm irregularly irregular. Right knee with mild medial joint-line tenderness, no effusion or warmth.",
+    "assessment": "Osteoarthritis of right knee; chronic atrial fibrillation on anticoagulation.",
+    "plan": "Ibuprofen 400 mg PO PRN for knee pain; continue warfarin 5 mg PO daily. Monitor for bruising and follow up next week."
+  },
+  "auditor": {
+    "safety_flags": [
+      {
+        "level": "CRITICAL",
+        "message": "Potential bleeding risk combining NSAID with chronic anticoagulation.",
+        "requires_review": true
+      }
+    ],
+    "confidence_score": 82,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "I48.91",
+        "description": "Unspecified atrial fibrillation",
+        "code_type": "ICD-10-CM"
+      },
+      {
+        "code": "M17.9",
+        "description": "Osteoarthritis of knee, unspecified",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Ibuprofen 400 mg PO PRN",
+        "urgency": "routine"
+      },
+      {
+        "type": "MEDICINE",
+        "item": "Warfarin 5 mg PO daily",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

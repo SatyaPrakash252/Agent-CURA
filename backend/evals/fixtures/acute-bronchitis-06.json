@@ -1,0 +1,55 @@
+{
+  "case_id": "acute-bronchitis-06",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Six-day history of hacking cough disturbing sleep and mild chest soreness from coughing. Denies high fever.",
+    "objective": "Temp 98.9 F, SpO2 98% on room air. Scattered rhonchi clearing with cough; no focal crackles.",
+    "assessment": "Acute bronchitis.",
+    "plan": "Hydration, honey, and dextromethorphan cough syrup as needed at bedtime."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 91,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "J20.9",
+        "description": "Acute bronchitis, unspecified",
+        "code_type": "ICD-10-CM"
+      },
+      {
+        "code": "R05.9",
+        "description": "Cough, unspecified",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Dextromethorphan syrup PO QHS PRN",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

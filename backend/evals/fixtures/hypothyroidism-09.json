@@ -1,0 +1,55 @@
+{
+  "case_id": "hypothyroidism-09",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "One-month history of constant fatigue, 3 kg weight gain, and cold intolerance.",
+    "objective": "BP 116/74 mmHg, pulse 60 bpm. Mildly dry skin; thyroid non-enlarged without nodules. Recent TSH 11.4 mIU/L.",
+    "assessment": "Primary hypothyroidism.",
+    "plan": "Initiate levothyroxine 50 mcg PO every morning on an empty stomach. Repeat TSH in 6 weeks."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 93,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "E03.9",
+        "description": "Hypothyroidism, unspecified",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Levothyroxine 50 mcg PO daily empty stomach",
+        "urgency": "routine"
+      },
+      {
+        "type": "LAB",
+        "item": "Repeat TSH in 6 weeks",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

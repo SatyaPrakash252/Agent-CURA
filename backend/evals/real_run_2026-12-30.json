@@ -1,0 +1,250 @@
+{
+  "run_metadata": {
+    "timestamp_utc": "2026-12-31T07:53:44.571126+00:00",
+    "provider": "groq",
+    "gold_file": "evals\\gold\\consultations.jsonl",
+    "cases_evaluated": 5,
+    "synthetic_only": true,
+    "owner_reviewed_baseline": false
+  },
+  "summary": {
+    "code_precision": 0.8333,
+    "code_recall": 0.8333,
+    "code_f1": 0.8333,
+    "category_precision": 0.8333,
+    "category_recall": 0.8333,
+    "category_f1": 0.8333,
+    "exact_match_rate": 0.6,
+    "soap_fact_coverage": {
+      "subjective": 1.0,
+      "objective": 1.0,
+      "assessment": 1.0,
+      "plan": 1.0,
+      "overall": 1.0,
+      "metric_kind": "recall_proxy_not_accuracy"
+    },
+    "hallucination_count": 0,
+    "transcription_wer": {
+      "wer": 0.0,
+      "cases_measured": 5,
+      "wer_mode": "transcript_vs_reference_text",
+      "note": "Transcription stage only: compares raw transcript text (speaker tags stripped) against reference_transcript_text using jiwer."
+    },
+    "latency_ms": {
+      "scribe": {
+        "p50": 688.0,
+        "p95": 1984.0
+      },
+      "auditor": {
+        "p50": 953.0,
+        "p95": 1281.0
+      },
+      "billing": {
+        "p50": 1360.0,
+        "p95": 1937.0
+      },
+      "total": {
+        "p50": 2704.0,
+        "p95": 4562.0
+      }
+    },
+    "usage": {
+      "total_calls": 15,
+      "total_prompt_tokens": 9702,
+      "total_completion_tokens": 7962,
+      "total_tokens": 17664,
+      "mean_calls_per_case": 3.0,
+      "mean_tokens_per_case": 3532.8
+    },
+    "confidence_calibration": {
+      "mean_confidence_all": 94.0,
+      "mean_confidence_correct": 95.0,
+      "mean_confidence_incorrect": 92.5,
+      "delta_correct_minus_incorrect": 2.5,
+      "correct_count": 3,
+      "incorrect_count": 2
+    },
+    "drug_interaction_check": {
+      "expected": 0,
+      "caught": 0
+    }
+  },
+  "cases": [
+    {
+      "case_id": "sore-throat-01",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "J02.9",
+        "R50.9"
+      ],
+      "predicted_icd10": [
+        "J02.9",
+        "R07.0",
+        "R50.9"
+      ],
+      "exact_match": false,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 95.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 1984.0,
+        "auditor": 953.0,
+        "billing": 1625.0,
+        "total": 4562.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 2598,
+        "completion_tokens": 2126,
+        "total_tokens": 4724
+      }
+    },
+    {
+      "case_id": "hypertension-followup-02",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "I10"
+      ],
+      "predicted_icd10": [
+        "I10"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 95.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 688.0,
+        "auditor": 1281.0,
+        "billing": 735.0,
+        "total": 2704.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 1814,
+        "completion_tokens": 1286,
+        "total_tokens": 3100
+      }
+    },
+    {
+      "case_id": "diabetes-routine-03",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "E11.9"
+      ],
+      "predicted_icd10": [
+        "E11.9"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 95.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 625.0,
+        "auditor": 656.0,
+        "billing": 1360.0,
+        "total": 2641.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 1762,
+        "completion_tokens": 1189,
+        "total_tokens": 2951
+      }
+    },
+    {
+      "case_id": "telehealth-migraine-04",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "G43.909"
+      ],
+      "predicted_icd10": [],
+      "exact_match": false,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 90.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 656.0,
+        "auditor": 1047.0,
+        "billing": 1937.0,
+        "total": 3640.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 1784,
+        "completion_tokens": 2285,
+        "total_tokens": 4069
+      }
+    },
+    {
+      "case_id": "gerd-dyspepsia-05",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "K21.9"
+      ],
+      "predicted_icd10": [
+        "K21.9"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 95.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 859.0,
+        "auditor": 750.0,
+        "billing": 969.0,
+        "total": 2578.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 1744,
+        "completion_tokens": 1076,
+        "total_tokens": 2820
+      }
+    }
+  ]
+}

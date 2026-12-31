@@ -1,0 +1,66 @@
+{
+  "case_id": "neuro-pain-fluoxetine-tramadol-16",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Ten days of lumbar stiffness after lifting boxes. Ongoing major depressive disorder managed with fluoxetine 20 mg daily.",
+    "objective": "BP 120/78 mmHg. Mild L4-L5 paraspinal tenderness; bilateral straight leg raise negative; reflexes intact.",
+    "assessment": "Acute low back pain; major depressive disorder on SSRI therapy.",
+    "plan": "Continue fluoxetine 20 mg PO daily; discuss tramadol 50 mg PRN caution and non-opioid physical therapy options."
+  },
+  "auditor": {
+    "safety_flags": [
+      {
+        "level": "WARNING",
+        "message": "Serotonergic interaction warning: concurrent fluoxetine and tramadol increases serotonin syndrome risk.",
+        "requires_review": true
+      }
+    ],
+    "confidence_score": 84,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "M54.5",
+        "description": "Low back pain",
+        "code_type": "ICD-10-CM"
+      },
+      {
+        "code": "F32.9",
+        "description": "Major depressive disorder, single episode, unspecified",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Fluoxetine 20 mg PO daily",
+        "urgency": "routine"
+      },
+      {
+        "type": "MEDICINE",
+        "item": "Tramadol 50 mg PO PRN",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

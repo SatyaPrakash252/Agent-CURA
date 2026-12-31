@@ -1,0 +1,55 @@
+{
+  "case_id": "diabetes-routine-03",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Patient returns for routine diabetes follow-up. Fasting glucose ranges 120-135 mg/dL. Denies hypoglycemia or blurry vision.",
+    "objective": "BP 126/78 mmHg, BMI 26.8. Monofilament foot exam demonstrates intact sensation.",
+    "assessment": "Type 2 diabetes mellitus without complications.",
+    "plan": "Continue metformin 500 mg PO twice daily with meals. Order HbA1c today."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 91,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "E11.9",
+        "description": "Type 2 diabetes mellitus without complications",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Metformin 500 mg PO twice daily",
+        "urgency": "routine"
+      },
+      {
+        "type": "LAB",
+        "item": "HbA1c",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

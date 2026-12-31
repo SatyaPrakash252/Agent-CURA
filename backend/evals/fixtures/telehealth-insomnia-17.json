@@ -1,0 +1,50 @@
+{
+  "case_id": "telehealth-insomnia-17",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Two-month history of sleep-onset insomnia taking over one hour nightly. Denies snoring or witnessed choking.",
+    "objective": "No objective findings documented in transcript (video telehealth consult without vitals or exam).",
+    "assessment": "Primary insomnia.",
+    "plan": "Sleep hygiene counseling: fixed wake schedule, eliminate screens 1 hour prior to bedtime, and follow up in 4 weeks."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 89,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "F51.01",
+        "description": "Primary insomnia",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "FOLLOWUP",
+        "item": "Sleep follow-up in 4 weeks",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

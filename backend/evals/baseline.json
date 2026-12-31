@@ -1,0 +1,995 @@
+{
+  "run_metadata": {
+    "timestamp_utc": "2026-12-31T08:00:44.630606+00:00",
+    "provider": "fake",
+    "gold_file": "evals\\gold\\consultations.jsonl",
+    "cases_evaluated": 26,
+    "synthetic_only": true,
+    "owner_reviewed_baseline": false
+  },
+  "summary": {
+    "code_precision": 0.9429,
+    "code_recall": 0.9706,
+    "code_f1": 0.9565,
+    "category_precision": 0.9714,
+    "category_recall": 1.0,
+    "category_f1": 0.9855,
+    "exact_match_rate": 0.9231,
+    "soap_fact_coverage": {
+      "subjective": 0.8611,
+      "objective": 0.9792,
+      "assessment": 1.0,
+      "plan": 0.9608,
+      "overall": 0.9353,
+      "metric_kind": "recall_proxy_not_accuracy"
+    },
+    "hallucination_count": 0,
+    "transcription_wer": {
+      "wer": 0.0,
+      "cases_measured": 26,
+      "wer_mode": "transcript_vs_reference_text",
+      "note": "Transcription stage only: compares raw transcript text (speaker tags stripped) against reference_transcript_text using jiwer."
+    },
+    "latency_ms": {
+      "scribe": {
+        "p50": 0.0,
+        "p95": 0.0
+      },
+      "auditor": {
+        "p50": 0.0,
+        "p95": 0.0
+      },
+      "billing": {
+        "p50": 0.0,
+        "p95": 0.0
+      },
+      "total": {
+        "p50": 0.0,
+        "p95": 16.0
+      }
+    },
+    "usage": {
+      "total_calls": 78,
+      "total_prompt_tokens": 17420,
+      "total_completion_tokens": 6240,
+      "total_tokens": 23660,
+      "mean_calls_per_case": 3.0,
+      "mean_tokens_per_case": 910.0
+    },
+    "confidence_calibration": {
+      "mean_confidence_all": 89.04,
+      "mean_confidence_correct": 89.08,
+      "mean_confidence_incorrect": 88.5,
+      "delta_correct_minus_incorrect": 0.58,
+      "correct_count": 24,
+      "incorrect_count": 2
+    },
+    "drug_interaction_check": {
+      "expected": 4,
+      "caught": 4
+    }
+  },
+  "cases": [
+    {
+      "case_id": "sore-throat-01",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "J02.9",
+        "R50.9"
+      ],
+      "predicted_icd10": [
+        "J02.9",
+        "R50.9",
+        "R53.1"
+      ],
+      "exact_match": false,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 87.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 16.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "hypertension-followup-02",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "I10"
+      ],
+      "predicted_icd10": [
+        "I10"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 92.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "diabetes-routine-03",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "E11.9"
+      ],
+      "predicted_icd10": [
+        "E11.9"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 0.5,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 91.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "telehealth-migraine-04",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "G43.909"
+      ],
+      "predicted_icd10": [
+        "G43.909"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 0.6667,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 84.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "gerd-dyspepsia-05",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "K21.9"
+      ],
+      "predicted_icd10": [
+        "K21.0"
+      ],
+      "exact_match": false,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 90.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "acute-bronchitis-06",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "J20.9",
+        "R05.9"
+      ],
+      "predicted_icd10": [
+        "J20.9",
+        "R05.9"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 0.6667,
+        "assessment": 1.0,
+        "plan": 0.5
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 91.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "cardiac-afib-warfarin-ibuprofen-07",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "I48.91",
+        "M17.9"
+      ],
+      "predicted_icd10": [
+        "I48.91",
+        "M17.9"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 82.0,
+      "drug_interaction_expected": true,
+      "drug_interaction_caught": true,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 15.0,
+        "billing": 0.0,
+        "total": 15.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "gastroenteritis-acute-08",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "A09",
+        "R11.2",
+        "R19.7"
+      ],
+      "predicted_icd10": [
+        "A09",
+        "R11.2",
+        "R19.7"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 90.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "hypothyroidism-09",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "E03.9"
+      ],
+      "predicted_icd10": [
+        "E03.9"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 93.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "asthma-mild-10",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "J45.909",
+        "R06.02"
+      ],
+      "predicted_icd10": [
+        "J45.909",
+        "R06.02"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 89.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "eczema-flare-11",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "L20.9"
+      ],
+      "predicted_icd10": [
+        "L20.9"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 91.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "cardiac-cad-clopidogrel-omeprazole-12",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "I25.10",
+        "K21.9"
+      ],
+      "predicted_icd10": [
+        "I25.10",
+        "K21.9"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 85.0,
+      "drug_interaction_expected": true,
+      "drug_interaction_caught": true,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "telehealth-anxiety-13",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "F41.1"
+      ],
+      "predicted_icd10": [
+        "F41.1"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 88.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "ankle-sprain-injury-14",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "S93.401A"
+      ],
+      "predicted_icd10": [
+        "S93.401A"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 0.5,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 92.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 16.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "phone-uti-15",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "N39.0"
+      ],
+      "predicted_icd10": [
+        "N39.0"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 0.3333,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 86.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "neuro-pain-fluoxetine-tramadol-16",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "F32.9",
+        "M54.5"
+      ],
+      "predicted_icd10": [
+        "F32.9",
+        "M54.5"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 0.3333,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 84.0,
+      "drug_interaction_expected": true,
+      "drug_interaction_caught": true,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "telehealth-insomnia-17",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "F51.01"
+      ],
+      "predicted_icd10": [
+        "F51.01"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 0.3333,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 0.5
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 89.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "otitis-media-ear-18",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "H66.90"
+      ],
+      "predicted_icd10": [
+        "H66.90"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 94.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 15.0,
+        "total": 15.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "cv-warfarin-aspirin-19",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "I25.10",
+        "I48.91"
+      ],
+      "predicted_icd10": [
+        "I25.10",
+        "I48.91"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 88.0,
+      "drug_interaction_expected": true,
+      "drug_interaction_caught": true,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "ambiguous-dizziness-20",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "R42"
+      ],
+      "predicted_icd10": [
+        "R42"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 0.6667,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 80.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "hindi-fever-cough-21",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "J06.9",
+        "R05.9",
+        "R50.9"
+      ],
+      "predicted_icd10": [
+        "J06.9",
+        "R05.9",
+        "R50.9"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 88.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "hinglish-gastritis-22",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "K29.70"
+      ],
+      "predicted_icd10": [
+        "K29.70"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 85.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "hinglish-diabetes-followup-23",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [
+        "E11.9"
+      ],
+      "predicted_icd10": [
+        "E11.9"
+      ],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 91.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 16.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "nonclinical-records-request-24",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [],
+      "predicted_icd10": [],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 95.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "nonclinical-appointment-reschedule-25",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [],
+      "predicted_icd10": [],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 94.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    },
+    {
+      "case_id": "nonclinical-clinic-hours-26",
+      "status": "succeeded",
+      "failure_reason": null,
+      "expected_icd10": [],
+      "predicted_icd10": [],
+      "exact_match": true,
+      "soap_fact_coverage": {
+        "subjective": 1.0,
+        "objective": 1.0,
+        "assessment": 1.0,
+        "plan": 1.0
+      },
+      "hallucinations": [],
+      "transcription_wer": 0.0,
+      "confidence_score": 96.0,
+      "drug_interaction_expected": false,
+      "drug_interaction_caught": false,
+      "latency_ms": {
+        "scribe": 0.0,
+        "auditor": 0.0,
+        "billing": 0.0,
+        "total": 0.0
+      },
+      "usage": {
+        "calls": 3,
+        "prompt_tokens": 670,
+        "completion_tokens": 240,
+        "total_tokens": 910
+      }
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "case_id": "telehealth-anxiety-13",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Seven months of persistent excessive worry regarding exams and work, muscle tension, and difficulty concentrating. Denies self-harm ideation.",
+    "objective": "No objective findings documented in transcript (audio telehealth visit without vitals or physical exam).",
+    "assessment": "Generalized anxiety disorder.",
+    "plan": "Refer to cognitive behavioral therapy (CBT) and practice daily paced breathing exercises."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 88,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "F41.1",
+        "description": "Generalized anxiety disorder",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "REFERRAL",
+        "item": "Cognitive behavioral therapy (CBT)",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

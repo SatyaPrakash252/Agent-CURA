@@ -1,0 +1,50 @@
+{
+  "case_id": "otitis-media-ear-18",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Two days of right ear pain and muffled hearing following an upper respiratory cold.",
+    "objective": "Temp 100.1 F. Otoscopy shows bulging erythematous right tympanic membrane with loss of light reflex; left tympanic membrane normal.",
+    "assessment": "Acute right otitis media.",
+    "plan": "Amoxicillin 500 mg PO three times daily for 7 days."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 94,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "H66.90",
+        "description": "Otitis media, unspecified, unspecified ear",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Amoxicillin 500 mg PO TID x 7 days",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

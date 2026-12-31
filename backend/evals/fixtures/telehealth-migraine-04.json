@@ -1,0 +1,61 @@
+{
+  "case_id": "telehealth-migraine-04",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Telehealth consultation for unilateral right-sided throbbing headache starting yesterday, accompanied by photophobia and mild nausea. Patient has no home vitals equipment.",
+    "objective": "No objective findings documented in transcript (telehealth visit without home vitals or physical exam).",
+    "assessment": "Acute migraine headache without focal neurologic deficits reported.",
+    "plan": "Take sumatriptan 50 mg PO at headache onset, rest in a dark room, and schedule an in-clinic follow-up if symptoms persist past 48 hours."
+  },
+  "auditor": {
+    "safety_flags": [
+      {
+        "level": "INFO",
+        "message": "Telehealth consult lacks vital signs and neurological examination.",
+        "requires_review": false
+      }
+    ],
+    "confidence_score": 84,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "G43.909",
+        "description": "Migraine, unspecified, not intractable, without status migrainosus",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Sumatriptan 50 mg PO at onset",
+        "urgency": "routine"
+      },
+      {
+        "type": "FOLLOWUP",
+        "item": "In-clinic re-evaluation if symptoms persist beyond 48 hours",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

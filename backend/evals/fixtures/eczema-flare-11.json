@@ -1,0 +1,50 @@
+{
+  "case_id": "eczema-flare-11",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Ten-day flare of dry, scaly, itchy rash in both elbow creases.",
+    "objective": "Symmetrical dry erythematous plaques in bilateral antecubital fossae without exudate or signs of secondary infection.",
+    "assessment": "Atopic dermatitis (eczema) flare.",
+    "plan": "Apply hydrocortisone 1% cream topically twice daily for 7 days and use fragrance-free emollient moisturizer."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 91,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "L20.9",
+        "description": "Atopic dermatitis, unspecified",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Hydrocortisone 1% cream BID x 7 days",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

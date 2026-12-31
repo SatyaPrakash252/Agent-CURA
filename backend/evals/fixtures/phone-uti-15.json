@@ -1,0 +1,50 @@
+{
+  "case_id": "phone-uti-15",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Dysuria and urinary frequency beginning this morning. Denies flank pain; no home temperature measured.",
+    "objective": "No objective findings documented in transcript (phone triage prior to clinic specimen collection).",
+    "assessment": "Suspected acute urinary tract infection.",
+    "plan": "Provide clean-catch midstream urine sample for urinalysis and urine culture tomorrow morning; return precautions for fever or flank pain."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 86,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "N39.0",
+        "description": "Urinary tract infection, site not specified",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "LAB",
+        "item": "Urinalysis and urine culture",
+        "urgency": "urgent"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}
