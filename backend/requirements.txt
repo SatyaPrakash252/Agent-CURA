@@ -18,7 +18,7 @@ sqlalchemy==2.0.34
 psycopg2-binary==2.9.11
 alembic==1.19.2
 Mako==1.4.1
-python-multipart==0.0.20
+python-multipart==0.0.32
 websockets==15.0.1
 PyJWT==2.10.1
 passlib[bcrypt]==1.7.4
