@@ -63,7 +63,9 @@ def test_production_rejects_localhost_cors():
         Settings(**kwargs)
 
 
-def test_rejects_missing_jwt_secret_and_admin_password():
+def test_rejects_missing_jwt_secret_and_admin_password(monkeypatch):
+    monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
+    monkeypatch.delenv("ADMIN_PASSWORD", raising=False)
     with pytest.raises(ValidationError, match="JWT_SECRET_KEY"):
         Settings(
             GROQ_API_KEY="gsk_test",
