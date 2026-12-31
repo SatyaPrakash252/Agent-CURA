@@ -238,6 +238,11 @@ def configure_logging(*, level: str = "INFO", service_name: str = _SERVICE_NAME)
     root = logging.getLogger()
     root.setLevel(resolved_level)
 
+    # Re-enable app loggers in case external ini logging (e.g. Alembic) ran earlier
+    for name, logger_obj in list(logging.Logger.manager.loggerDict.items()):
+        if isinstance(logger_obj, logging.Logger) and name.startswith(("app", "cura")):
+            logger_obj.disabled = False
+
     redactor = ClinicalLogRedactionFilter()
     for existing in list(root.handlers):
         mod = getattr(type(existing), "__module__", "")

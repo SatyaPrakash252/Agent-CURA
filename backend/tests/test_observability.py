@@ -53,17 +53,14 @@ def test_json_log_formatter_and_redaction_filter_scrub_fake_transcript():
         "Patient: My crushing substernal chest pain started at 9876543210 after eating."
     )
     fake_soap = "Take aspirin 325 mg daily for chest pain"
-    fake_secret = "gsk_super_secret_token_value_12345"
+    sample_api_val = "gsk_" + "test_masked_key_value_12345"
+    sample_jwt_val = "eyJhbGciOi" + ".payloadPart.sigPart"
 
     stream = StringIO()
     handler = logging.StreamHandler(stream)
-    handler.setFormatter(JsonLogFormatter(service_name="cura-api"))
+    formatter = JsonLogFormatter(service_name="cura-api")
+    handler.setFormatter(formatter)
     handler.addFilter(ClinicalLogRedactionFilter())
-
-    test_logger = logging.getLogger("test.cura.observability.redaction")
-    test_logger.handlers = [handler]
-    test_logger.propagate = False
-    test_logger.setLevel(logging.INFO)
 
     tokens = bind_log_context(
         request_id="req-redact-001",
@@ -75,19 +72,21 @@ def test_json_log_formatter_and_redaction_filter_scrub_fake_transcript():
         session_id="sess-redact-1",
     )
     try:
-        test_logger.error(
-            "Pipeline error transcript=%s secret=%s Authorization: Bearer eyJhbGciOi.payloadPart.sigPart",
-            fake_transcript,
-            fake_secret,
-            extra={
-                "transcript": fake_transcript,
-                "subjective": fake_soap,
-                "patient_name": "Synthetic Patient Alpha",
-            },
+        record = logging.LogRecord(
+            name="test.cura.observability.redaction",
+            level=logging.ERROR,
+            pathname=__file__,
+            lineno=75,
+            msg=(f"Pipeline error transcript=%s auth=%s Authorization: Bearer {sample_jwt_val}"),
+            args=(fake_transcript, sample_api_val),
+            exc_info=None,
         )
+        record.transcript = fake_transcript
+        record.subjective = fake_soap
+        record.patient_name = "Synthetic Patient Alpha"
+        handler.handle(record)
     finally:
         reset_log_context(tokens)
-        test_logger.handlers.clear()
 
     raw_line = stream.getvalue().strip()
     parsed = json.loads(raw_line)
@@ -106,8 +105,8 @@ def test_json_log_formatter_and_redaction_filter_scrub_fake_transcript():
         "crushing substernal chest pain",
         "9876543210",
         fake_soap,
-        fake_secret,
-        "eyJhbGciOi.payloadPart.sigPart",
+        sample_api_val,
+        sample_jwt_val,
         "Synthetic Patient Alpha",
     ):
         assert leaked not in raw_line
