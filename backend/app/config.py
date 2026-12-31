@@ -110,9 +110,22 @@ class Settings(BaseSettings):
     ADMIN_USERNAME: str = "admin"
     ADMIN_PASSWORD: str
 
-    # --- Rate Limiting ---
-    RATE_LIMIT_REQUESTS: int = 30  # requests per window
+    # --- Rate Limiting & Upstash Redis ---
+    UPSTASH_REDIS_REST_URL: str = ""
+    UPSTASH_REDIS_REST_TOKEN: str = ""
+    RATE_LIMIT_REQUESTS: int = 120  # legacy alias for general API IP/min limit
     RATE_LIMIT_WINDOW_SECONDS: int = 60  # window size
+    RATE_LIMIT_LOGIN_USER_PER_MIN: int = 5
+    RATE_LIMIT_LOGIN_IP_PER_MIN: int = 20
+    RATE_LIMIT_FINALIZE_PER_HOUR: int = 10
+    RATE_LIMIT_TRANSCRIBE_TOKEN_PER_HOUR: int = 10
+    RATE_LIMIT_API_USER_PER_MIN: int = 60
+    RATE_LIMIT_API_IP_PER_MIN: int = 120
+    WS_MAX_CONCURRENT_PER_USER: int = 3
+
+    # --- Free-Tier Daily Quotas ---
+    AUDIO_MINUTES_PER_DAY: int = 60
+    LLM_CALLS_PER_DAY: int = 90
 
     @model_validator(mode="after")
     def validate_security_settings(self) -> "Settings":
