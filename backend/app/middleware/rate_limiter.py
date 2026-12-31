@@ -60,6 +60,7 @@ class RateLimiterMiddleware:
         if (
             path.startswith("/ws/")
             or path.endswith("/health")
+            or path == "/api/v1/ready"
             or path == "/"
             or path.startswith("/docs")
             or path.startswith("/openapi")
