@@ -23,6 +23,7 @@ from app.middleware.auth import (
     hash_refresh_token,
     verify_password,
 )
+from app.middleware.rate_limiter import enforce_rate_limit, get_client_ip
 from app.models.database import (
     create_refresh_token,
     create_user,
@@ -54,13 +55,7 @@ def _validate_bcrypt_length(password: str) -> str:
     return password
 
 
-def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
-        if parts:
-            return parts[-1]
-    return request.client.host if request.client else "unknown"
+_client_ip = get_client_ip
 
 
 def _user_agent(request: Request) -> str:
@@ -291,6 +286,15 @@ async def login(request: LoginRequest, http_request: Request) -> LoginResponse:
             )
         if locked_until and locked_until <= now:
             _failed_logins.pop(uname_key, None)
+
+    settings = get_settings()
+    await enforce_rate_limit(
+        scope="login_user",
+        identity=uname_key or "unknown",
+        limit=settings.RATE_LIMIT_LOGIN_USER_PER_MIN,
+        window_seconds=60,
+        detail="Too many login attempts for this username. Please wait a minute.",
+    )
 
     user = await get_user_by_username(request.username)
     if user is None or not verify_password(request.password, user.get("password_hash", "")):

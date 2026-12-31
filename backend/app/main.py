@@ -13,7 +13,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -23,12 +23,14 @@ from app.api.routes_database import router as database_router
 from app.api.routes_fhir import router as fhir_router
 from app.api.routes_patients import router as patients_router
 from app.api.ws_audio import router as ws_router
-from app.config import get_settings
-from app.core.errors import DatabaseUnavailable
+from app.config import DEFAULT_ORG_ID, get_settings
+from app.core.errors import DatabaseUnavailable, QuotaExceeded
 from app.middleware import auth as auth_middleware
+from app.middleware.auth import require_role
 from app.middleware.rate_limiter import RateLimiterMiddleware
 from app.models.schemas import HealthResponse
 from app.services import transcriber
+from app.services.quota import get_quota_usage
 from app.worker import process_one_pending_job, run_worker_loop
 
 _TICK_MAX_PER_MINUTE = 6
@@ -136,6 +138,17 @@ def create_app() -> FastAPI:
             content={"detail": "Database is temporarily unavailable"},
         )
 
+    @application.exception_handler(QuotaExceeded)
+    async def quota_exceeded_handler(_request: Request, exc: QuotaExceeded):
+        return JSONResponse(
+            status_code=429,
+            content={
+                "code": "quota_exceeded",
+                "detail": str(exc),
+                "reset_at": getattr(exc, "reset_at", ""),
+            },
+        )
+
     application.include_router(auth_router)
     application.include_router(consultation_router)
     if not is_production:
@@ -237,6 +250,15 @@ def create_app() -> FastAPI:
         request.app.state.db_ready = db_ok
         processed = await process_one_pending_job() if db_ok else False
         return {"status": "ok", "db_ready": db_ok, "processed_job": processed}
+
+    @application.get("/api/v1/admin/quota", tags=["Admin"])
+    async def get_admin_quota(
+        org_id: str | None = None,
+        user: dict = Depends(require_role("admin")),
+    ) -> dict:
+        """Return today's UTC LLM call and Deepgram audio usage for an organization."""
+        target_org = (org_id or user.get("org_id") or DEFAULT_ORG_ID).strip() or DEFAULT_ORG_ID
+        return await get_quota_usage(org_id=target_org)
 
     return application
 

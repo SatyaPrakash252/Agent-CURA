@@ -12,9 +12,10 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 
-from app.config import DEFAULT_ORG_ID
-from app.core.errors import DatabaseUnavailable
+from app.config import DEFAULT_ORG_ID, get_settings
+from app.core.errors import DatabaseUnavailable, QuotaExceeded
 from app.middleware.auth import get_current_user
+from app.middleware.rate_limiter import enforce_rate_limit, get_client_ip
 from app.models.database import (
     enqueue_consultation_job,
     get_consultation,
@@ -28,19 +29,14 @@ from app.models.schemas import (
     ConsultationStartRequest,
     PatientCreate,
 )
+from app.services.quota import ensure_llm_quota_available
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/consultation", tags=["Consultation"])
 
 
-def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
-        if parts:
-            return parts[-1]
-    return request.client.host if request.client else "unknown"
+_client_ip = get_client_ip
 
 
 @router.post("/start")
@@ -82,6 +78,18 @@ async def finalize_consultation(
 
     session_id = request.session_id if request.session_id else str(uuid4())
     org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
+    username = str(user.get("username") or "unknown")
+    settings = get_settings()
+
+    await enforce_rate_limit(
+        scope="finalize",
+        identity=username,
+        limit=settings.RATE_LIMIT_FINALIZE_PER_HOUR,
+        window_seconds=3600,
+        detail="Finalize rate limit exceeded (10 per hour per user).",
+    )
+    await ensure_llm_quota_available(org_id=org_id)
+
     request_id = (
         http_request.headers.get("X-Request-ID")
         or getattr(http_request.state, "request_id", None)
@@ -140,7 +148,7 @@ async def finalize_consultation(
             status=queued["status"],
             status_url=f"/api/v1/consultation/{queued['session_id']}",
         )
-    except (HTTPException, DatabaseUnavailable):
+    except (HTTPException, DatabaseUnavailable, QuotaExceeded):
         raise
     except Exception:
         logger.exception("Consultation finalization enqueue failed [request_id=%s]", request_id)
