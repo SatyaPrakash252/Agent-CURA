@@ -6,7 +6,7 @@ ServiceRequest, MedicationRequest, Condition, Encounter, and Bundle.
 """
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from app.models.schemas import SOAPNote
@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 def _now_iso() -> str:
     """Return the current UTC time in ISO 8601 format."""
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def create_service_request(patient_id: str, test_name: str) -> dict:
@@ -61,9 +61,7 @@ def create_service_request(patient_id: str, test_name: str) -> dict:
     }
 
 
-def create_medication_request(
-    patient_id: str, medication_name: str, dosage: str
-) -> dict:
+def create_medication_request(patient_id: str, medication_name: str, dosage: str) -> dict:
     """
     Create a FHIR R4 MedicationRequest resource.
 
@@ -155,9 +153,7 @@ def create_condition(patient_id: str, condition_name: str, icd_code: str) -> dic
     }
 
 
-def create_encounter(
-    patient_id: str, session_id: str, soap_note: SOAPNote
-) -> dict:
+def create_encounter(patient_id: str, session_id: str, soap_note: SOAPNote) -> dict:
     """
     Create a FHIR R4 Encounter resource with embedded SOAP note.
 
@@ -227,9 +223,7 @@ def create_encounter(
     }
 
 
-def create_bundle(
-    patient_id: str, session_id: str, resources: list[dict]
-) -> dict:
+def create_bundle(patient_id: str, session_id: str, resources: list[dict]) -> dict:
     """
     Create a FHIR R4 Bundle wrapping multiple resources.
 

@@ -4,19 +4,14 @@ Project Cura - Pydantic Schema Tests.
 Tests model validation, serialization, and edge cases for all schemas.
 """
 
-import pytest
 from app.models.schemas import (
-    SOAPNote,
     BillingCode,
     ClinicalIntent,
-    SafetyFlag,
-    SpeakerSegment,
-    TranscriptChunk,
     ConsultationResult,
-    PatientCreate,
     HealthResponse,
-    ConsultationStartRequest,
-    ConsultationFinalizeRequest,
+    PatientCreate,
+    SafetyFlag,
+    SOAPNote,
 )
 
 

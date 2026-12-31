@@ -4,7 +4,7 @@ Project Cura - FHIR Resource Generation Tests.
 Tests FHIR resource creation, bundle building, and field validation.
 """
 
-import pytest
+from app.models.schemas import SOAPNote
 from app.services.fhir_bridge import (
     create_bundle,
     create_condition,
@@ -12,7 +12,6 @@ from app.services.fhir_bridge import (
     create_medication_request,
     create_service_request,
 )
-from app.models.schemas import SOAPNote
 
 
 class TestServiceRequest:

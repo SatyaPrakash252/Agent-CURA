@@ -36,36 +36,26 @@ class CuraSafety:
             # Email addresses
             (
                 "EMAIL_REDACTED",
-                re.compile(
-                    r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
-                ),
+                re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"),
             ),
             # Indian mobile numbers (10-digit, optionally with +91 or 0 prefix)
             (
                 "PHONE_REDACTED",
-                re.compile(
-                    r"(?:\+91[\s-]?|0)?[6-9]\d{9}\b"
-                ),
+                re.compile(r"(?:\+91[\s-]?|0)?[6-9]\d{9}\b"),
             ),
             # International phone numbers
             (
                 "PHONE_REDACTED",
-                re.compile(
-                    r"\+?\d{1,3}[\s-]?\(?\d{2,4}\)?[\s-]?\d{3,4}[\s-]?\d{3,4}\b"
-                ),
+                re.compile(r"\+?\d{1,3}[\s-]?\(?\d{2,4}\)?[\s-]?\d{3,4}[\s-]?\d{3,4}\b"),
             ),
             # Dates: DD/MM/YYYY, DD-MM-YYYY, DD.MM.YYYY, YYYY-MM-DD
             (
                 "DATE_REDACTED",
-                re.compile(
-                    r"\b\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}\b"
-                ),
+                re.compile(r"\b\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}\b"),
             ),
             (
                 "DATE_REDACTED",
-                re.compile(
-                    r"\b\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}\b"
-                ),
+                re.compile(r"\b\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}\b"),
             ),
             # Indian names: Title + Capitalized word(s)
             (
@@ -175,21 +165,24 @@ class CuraSafety:
         # Check interactions between all pairs
         interactions = check_interactions(medications)
         for interaction in interactions:
-            alerts.append({
-                "level": interaction["severity"],
-                "message": f"Drug interaction: {interaction['drug_a']} + {interaction['drug_b']} — {interaction['description']}",
-                "requires_review": interaction["severity"] == "CRITICAL",
-            })
+            alerts.append(
+                {
+                    "level": interaction["severity"],
+                    "message": f"Drug interaction: {interaction['drug_a']} + {interaction['drug_b']} — {interaction['description']}",
+                    "requires_review": interaction["severity"] == "CRITICAL",
+                }
+            )
 
         # Check dosage ranges for each medication
         for med in medications:
             dosage_alert = validate_dosage(med, med)
             if dosage_alert:
-                alerts.append({
-                    "level": dosage_alert["severity"],
-                    "message": dosage_alert["message"],
-                    "requires_review": dosage_alert["severity"] == "CRITICAL",
-                })
+                alerts.append(
+                    {
+                        "level": dosage_alert["severity"],
+                        "message": dosage_alert["message"],
+                        "requires_review": dosage_alert["severity"] == "CRITICAL",
+                    }
+                )
 
         return alerts
-
