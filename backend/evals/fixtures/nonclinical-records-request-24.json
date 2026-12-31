@@ -1,0 +1,38 @@
+{
+  "case_id": "nonclinical-records-request-24",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Administrative inquiry requesting a duplicate receipt from a prior visit; reports no symptoms today.",
+    "objective": "No objective findings documented in transcript.",
+    "assessment": "Administrative request only; no clinical condition evaluated.",
+    "plan": "Direct requester to clinic reception window for duplicate receipt printout."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 95,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [],
+    "intents": []
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

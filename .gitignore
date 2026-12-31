@@ -59,6 +59,9 @@ docker-compose.override.yml
 *.log
 logs/
 
+# --- Ephemeral Eval Outputs ---
+backend/evals/last_run.json
+
 # --- OS ---
 .DS_Store
 Desktop.ini

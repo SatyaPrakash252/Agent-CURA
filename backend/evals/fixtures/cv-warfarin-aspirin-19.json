@@ -1,0 +1,71 @@
+{
+  "case_id": "cv-warfarin-aspirin-19",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Patient with atrial fibrillation and history of coronary artery disease taking warfarin 5 mg daily who self-restarted aspirin 81 mg daily.",
+    "objective": "BP 130/80 mmHg, pulse 72 bpm. Denies melena or gingival bleeding.",
+    "assessment": "Atrial fibrillation; atherosclerotic coronary artery disease with concurrent anticoagulant and antiplatelet exposure.",
+    "plan": "Obtain INR lab today; evaluate warfarin 5 mg daily and aspirin 81 mg daily overlap and bleeding precautions."
+  },
+  "auditor": {
+    "safety_flags": [
+      {
+        "level": "CRITICAL",
+        "message": "Concurrent warfarin and aspirin significantly elevates hemorrhage risk.",
+        "requires_review": true
+      }
+    ],
+    "confidence_score": 88,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "I48.91",
+        "description": "Unspecified atrial fibrillation",
+        "code_type": "ICD-10-CM"
+      },
+      {
+        "code": "I25.10",
+        "description": "Atherosclerotic heart disease of native coronary artery without angina pectoris",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Warfarin 5 mg PO daily",
+        "urgency": "routine"
+      },
+      {
+        "type": "MEDICINE",
+        "item": "Aspirin 81 mg PO daily",
+        "urgency": "routine"
+      },
+      {
+        "type": "LAB",
+        "item": "INR coagulation check",
+        "urgency": "urgent"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

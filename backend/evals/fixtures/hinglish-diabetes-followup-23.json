@@ -1,0 +1,55 @@
+{
+  "case_id": "hinglish-diabetes-followup-23",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "Hinglish",
+    "subjective": "Routine diabetes follow-up; adheres to metformin 500 mg twice daily and denies dizziness or weakness.",
+    "objective": "Fasting blood glucose 128 mg/dL, BP 122/78 mmHg.",
+    "assessment": "Type 2 diabetes mellitus without complications.",
+    "plan": "Continue metformin 500 mg PO twice daily and check HbA1c in 3 months."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 91,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "E11.9",
+        "description": "Type 2 diabetes mellitus without complications",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Metformin 500 mg PO twice daily",
+        "urgency": "routine"
+      },
+      {
+        "type": "LAB",
+        "item": "HbA1c in 3 months",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

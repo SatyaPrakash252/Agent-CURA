@@ -1,0 +1,50 @@
+{
+  "case_id": "gerd-dyspepsia-05",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Two-month history of retrosternal burning pain worsened after spicy meals and when recumbent. Denies vomiting or melena.",
+    "objective": "BP 122/76 mmHg. Abdomen soft, non-tender, without guarding.",
+    "assessment": "Gastroesophageal reflux disease without esophagitis.",
+    "plan": "Start omeprazole 20 mg PO daily before breakfast for 4 weeks. Advise elevating head of bed and avoiding late heavy meals."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 90,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "K21.0",
+        "description": "Gastro-esophageal reflux disease with esophagitis",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Omeprazole 20 mg PO once daily before breakfast x 4 weeks",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

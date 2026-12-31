@@ -1,0 +1,66 @@
+{
+  "case_id": "cardiac-cad-clopidogrel-omeprazole-12",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Patient with stable coronary artery disease post-stent taking clopidogrel 75 mg daily, reporting one week of acid reflux heartburn.",
+    "objective": "BP 124/76 mmHg, pulse 68 bpm. Lungs clear; regular cardiac rate and rhythm.",
+    "assessment": "Atherosclerotic coronary artery disease; gastroesophageal reflux disease.",
+    "plan": "Continue clopidogrel 75 mg PO daily and add omeprazole 20 mg PO daily for reflux."
+  },
+  "auditor": {
+    "safety_flags": [
+      {
+        "level": "WARNING",
+        "message": "CYP2C19 interaction between clopidogrel and omeprazole reduces antiplatelet activation.",
+        "requires_review": true
+      }
+    ],
+    "confidence_score": 85,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "I25.10",
+        "description": "Atherosclerotic heart disease of native coronary artery without angina pectoris",
+        "code_type": "ICD-10-CM"
+      },
+      {
+        "code": "K21.9",
+        "description": "Gastro-esophageal reflux disease without esophagitis",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Clopidogrel 75 mg PO daily",
+        "urgency": "routine"
+      },
+      {
+        "type": "MEDICINE",
+        "item": "Omeprazole 20 mg PO daily",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

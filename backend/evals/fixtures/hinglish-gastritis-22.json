@@ -1,0 +1,50 @@
+{
+  "case_id": "hinglish-gastritis-22",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "Hinglish",
+    "subjective": "Three-day history of upper abdominal burning sensation and acidity. Denies vomiting.",
+    "objective": "No objective findings documented in transcript (phone consultation without vitals or physical exam).",
+    "assessment": "Acute gastritis without bleeding.",
+    "plan": "Take pantoprazole 40 mg PO every morning on an empty stomach and avoid spicy foods."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 85,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "K29.70",
+        "description": "Gastritis, unspecified, without bleeding",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Pantoprazole 40 mg PO daily before breakfast",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

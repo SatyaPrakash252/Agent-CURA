@@ -1,0 +1,60 @@
+{
+  "case_id": "hindi-fever-cough-21",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "Hindi",
+    "subjective": "Patient reports three days of fever, cough, and throat irritation.",
+    "objective": "Temperature 100.6 F; lungs clear on auscultation.",
+    "assessment": "Acute upper respiratory infection with fever and cough.",
+    "plan": "Paracetamol 500 mg PO as needed for fever and plenty of oral fluids."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 88,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "J06.9",
+        "description": "Acute upper respiratory infection, unspecified",
+        "code_type": "ICD-10-CM"
+      },
+      {
+        "code": "R50.9",
+        "description": "Fever, unspecified",
+        "code_type": "ICD-10-CM"
+      },
+      {
+        "code": "R05.9",
+        "description": "Cough, unspecified",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Paracetamol 500 mg PO PRN fever",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

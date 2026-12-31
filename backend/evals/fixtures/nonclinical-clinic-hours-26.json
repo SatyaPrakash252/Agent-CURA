@@ -1,0 +1,38 @@
+{
+  "case_id": "nonclinical-clinic-hours-26",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "General non-clinical question confirming Saturday clinic outpatient pharmacy hours. Reports no health complaints.",
+    "objective": "No objective findings documented in transcript.",
+    "assessment": "Non-clinical informational inquiry; no medical evaluation or diagnosis.",
+    "plan": "Confirmed outpatient pharmacy operates Saturday 9 AM to 1 PM."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 96,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [],
+    "intents": []
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

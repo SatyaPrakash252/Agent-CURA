@@ -7,6 +7,7 @@ clinical fields.
 """
 
 import logging
+import re
 import time
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -23,7 +24,7 @@ from app.core.errors import (
     TranscriptionEmpty,
     classify_llm_error,
 )
-from app.models.database import save_consultation
+from app.llm.provider import LLMProvider, get_llm_provider
 from app.models.schemas import (
     BillingCode,
     ClinicalIntent,
@@ -33,6 +34,7 @@ from app.models.schemas import (
     SOAPNote,
     SpeakerSegment,
 )
+from app.services.drug_safety import DRUG_ALIASES, DRUG_INTERACTIONS
 from app.services.fhir_bridge import (
     create_bundle,
     create_condition,
@@ -63,13 +65,15 @@ class Orchestrator:
     in sequence with explicit failure states and timing instrumentation.
     """
 
-    def __init__(self) -> None:
-        """Initialize the orchestrator with all agents and the safety service."""
-        self._scribe = ScribeAgent()
-        self._auditor = AuditorAgent()
-        self._billing = BillingAgent()
-        self._refiner = DiarizerRefinerAgent()
+    def __init__(self, provider: LLMProvider | None = None) -> None:
+        """Initialize the orchestrator with a swappable LLMProvider and the safety service."""
+        self._provider = provider if provider is not None else get_llm_provider("groq")
+        self._scribe = ScribeAgent(provider=self._provider)
+        self._auditor = AuditorAgent(provider=self._provider)
+        self._billing = BillingAgent(provider=self._provider)
+        self._refiner = DiarizerRefinerAgent(provider=self._provider)
         self._safety = CuraSafety()
+        self.last_stage_timings_ms: dict[str, float] = {}
 
     async def process_consultation(
         self,
@@ -106,6 +110,8 @@ class Orchestrator:
                 created_at=created_at,
             )
             if save_to_db:
+                from app.models.database import save_consultation
+
                 await save_consultation(session_id, patient_id, failed_result, org_id=org_id)
             return failed_result
 
@@ -149,6 +155,7 @@ class Orchestrator:
             scribe_error = exc
 
         elapsed = time.monotonic() - stage_start
+        scribe_ms = elapsed * 1000.0
         if scribe_error is not None or soap is None:
             reason = _map_error_to_failure_reason(scribe_error or RuntimeError("scribe_failed"))
             logger.error(
@@ -158,6 +165,12 @@ class Orchestrator:
                 reason.value,
                 scribe_error,
             )
+            self.last_stage_timings_ms = {
+                "scribe": scribe_ms,
+                "auditor": 0.0,
+                "billing": 0.0,
+                "total": (time.monotonic() - total_start) * 1000.0,
+            }
             failed_result = ConsultationResult(
                 session_id=session_id,
                 patient_id=patient_id,
@@ -176,6 +189,8 @@ class Orchestrator:
             )
             if save_to_db:
                 try:
+                    from app.models.database import save_consultation
+
                     await save_consultation(session_id, patient_id, failed_result, org_id=org_id)
                 except DatabaseUnavailable:
                     raise
@@ -240,6 +255,7 @@ class Orchestrator:
                     requires_review=True,
                 )
             )
+        auditor_ms = (time.monotonic() - stage_start) * 1000.0
 
         # --- Stage 3: Billing Agent (Code Extraction) ---
         logger.info("[%s] Stage 3: Running Billing agent...", session_id)
@@ -260,8 +276,9 @@ class Orchestrator:
                 time.monotonic() - stage_start,
                 exc,
             )
+        billing_ms = (time.monotonic() - stage_start) * 1000.0
 
-        # --- Post-processing: Deterministic Clinical Safety Check ---
+        # --- Post-processing: Deterministic Clinical & Drug Safety Checks ---
         if soap.plan:
             requires_review, safety_message = self._safety.verify_clinical_safety(soap.plan)
             if requires_review:
@@ -272,6 +289,42 @@ class Orchestrator:
                         requires_review=True,
                     )
                 )
+
+        medications = [intent.item for intent in intents if intent.type == "MEDICINE"]
+        soap_med_text = f"{soap.subjective}\n{soap.plan}".lower()
+        covered_meds = " ".join(m.lower() for m in medications)
+        known_drug_terms: dict[str, tuple[str, ...]] = {
+            canonical: tuple(aliases) for canonical, aliases in DRUG_ALIASES.items()
+        }
+        for pair in DRUG_INTERACTIONS:
+            for drug_name in pair:
+                known_drug_terms.setdefault(drug_name, (drug_name,))
+
+        for canonical, aliases in known_drug_terms.items():
+            if canonical in covered_meds or any(alias in covered_meds for alias in aliases):
+                continue
+            for alias in aliases:
+                match = re.search(rf"\b{re.escape(alias)}\b", soap_med_text)
+                if match:
+                    prefix = soap_med_text[max(0, match.start() - 24) : match.start()]
+                    if not any(
+                        neg in prefix for neg in ("no ", "not ", "denies ", "avoid ", "allerg")
+                    ):
+                        medications.append(canonical)
+                        break
+
+        if medications:
+            existing_messages = {flag.message for flag in safety_flags}
+            for alert in self._safety.check_drug_safety(medications):
+                if alert["message"] not in existing_messages:
+                    existing_messages.add(alert["message"])
+                    safety_flags.append(
+                        SafetyFlag(
+                            level=alert["level"],
+                            message=alert["message"],
+                            requires_review=alert["requires_review"],
+                        )
+                    )
 
         # --- Post-processing: FHIR Bundle ---
         try:
@@ -309,6 +362,8 @@ class Orchestrator:
 
         if save_to_db:
             try:
+                from app.models.database import save_consultation
+
                 await save_consultation(session_id, patient_id, result, org_id=org_id)
             except DatabaseUnavailable:
                 raise
@@ -316,6 +371,12 @@ class Orchestrator:
                 logger.error("[%s] Failed to save consultation to DB: %s", session_id, exc)
 
         total_elapsed = time.monotonic() - total_start
+        self.last_stage_timings_ms = {
+            "scribe": scribe_ms,
+            "auditor": auditor_ms,
+            "billing": billing_ms,
+            "total": total_elapsed * 1000.0,
+        }
         logger.info(
             "[%s] Pipeline completed in %.2fs (confidence: %.1f, codes: %d, flags: %d)",
             session_id,
@@ -325,3 +386,16 @@ class Orchestrator:
             len(safety_flags),
         )
         return result
+
+
+def create_orchestrator(
+    provider_name: str = "groq",
+    *,
+    provider: LLMProvider | None = None,
+    case_id: str | None = None,
+) -> Orchestrator:
+    """Factory that builds an Orchestrator wired to the requested LLMProvider."""
+    active_provider = (
+        provider if provider is not None else get_llm_provider(provider_name, case_id=case_id)
+    )
+    return Orchestrator(provider=active_provider)

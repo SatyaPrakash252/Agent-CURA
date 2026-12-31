@@ -1,0 +1,38 @@
+{
+  "case_id": "nonclinical-appointment-reschedule-25",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Non-clinical inquiry to reschedule an upcoming appointment from Tuesday to Friday afternoon and ask about parking; denies any medical issues.",
+    "objective": "No objective findings documented in transcript.",
+    "assessment": "No clinical complaint or billable diagnosis; administrative scheduling request.",
+    "plan": "Refer to front-desk scheduling desk to move slot and provided east-lot parking directions."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 94,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [],
+    "intents": []
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

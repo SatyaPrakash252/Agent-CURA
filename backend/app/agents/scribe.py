@@ -7,14 +7,15 @@ and translation to medical English. Never writes error text into SOAP fields.
 """
 
 import logging
+from types import SimpleNamespace
 
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_groq import ChatGroq
 
 from app.config import get_settings
 from app.core.errors import AppError, LLMInvalidOutput, TranscriptionEmpty
 from app.core.retry import call_llm_with_resilience
+from app.llm.provider import GroqProvider, LLMProvider
 from app.models.schemas import SOAPNote
 
 logger = logging.getLogger(__name__)
@@ -65,16 +66,14 @@ class ScribeAgent:
     with language detection and translation capabilities.
     """
 
-    def __init__(self) -> None:
-        """Initialize the Scribe agent with Groq LLM and prompt template."""
+    def __init__(self, provider: LLMProvider | None = None) -> None:
+        """Initialize the Scribe agent with a swappable LLMProvider and prompt template."""
         settings = get_settings()
-        self._llm = ChatGroq(
-            api_key=settings.GROQ_API_KEY,
-            model_name=settings.LLM_MODEL_SCRIBE,
-            temperature=0.1,
-            max_tokens=2048,
-            request_timeout=settings.LLM_TIMEOUT_SECONDS,
-        )
+        self._provider: LLMProvider = provider if provider is not None else GroqProvider()
+        self._model_name = settings.LLM_MODEL_SCRIBE
+        self._max_tokens = 2048
+        self._max_retries = settings.LLM_MAX_RETRIES
+        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
         self._prompt = ChatPromptTemplate.from_messages(
             [
                 ("system", SCRIBE_SYSTEM_PROMPT),
@@ -82,9 +81,21 @@ class ScribeAgent:
             ]
         )
         self._parser = JsonOutputParser()
-        self._chain = self._prompt | self._llm | self._parser
-        self._max_retries = settings.LLM_MAX_RETRIES
-        self._timeout_seconds = settings.LLM_TIMEOUT_SECONDS
+        if isinstance(self._provider, GroqProvider):
+            self._llm = self._provider.build_llm(
+                model=self._model_name,
+                max_tokens=self._max_tokens,
+                temperature=0.1,
+                timeout_seconds=self._timeout_seconds,
+            )
+            self._default_chain = self._prompt | self._llm | self._parser
+        else:
+            self._llm = SimpleNamespace(
+                model_name=self._model_name,
+                request_timeout=self._timeout_seconds,
+            )
+            self._default_chain = None
+        self._chain = self._default_chain
 
     async def generate_soap(self, transcript: str) -> dict:
         """
@@ -102,7 +113,16 @@ class ScribeAgent:
             }
 
         async def _invoke() -> dict:
-            raw = await self._chain.ainvoke({"transcript": transcript})
+            if self._chain is not self._default_chain and self._chain is not None:
+                raw = await self._chain.ainvoke({"transcript": transcript})
+            else:
+                messages = self._prompt.format_messages(transcript=transcript)
+                raw = await self._provider.complete_json(
+                    str(messages[0].content),
+                    str(messages[1].content),
+                    model=self._model_name,
+                    max_tokens=self._max_tokens,
+                )
             if not isinstance(raw, dict):
                 raise LLMInvalidOutput("Scribe output must be a JSON object")
             return raw

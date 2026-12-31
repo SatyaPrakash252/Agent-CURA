@@ -1,0 +1,56 @@
+{
+  "case_id": "ambiguous-dizziness-20",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Three-day history of brief 10-second positional dizziness upon standing rapidly. Denies syncope.",
+    "objective": "Objective findings unclear from transcript (triage vitals incomplete and orthostatic blood pressures not yet recorded).",
+    "assessment": "Positional dizziness, likely orthostatic lightheadedness.",
+    "plan": "Repeat lying and standing orthostatic vitals in triage prior to discharge and encourage oral hydration."
+  },
+  "auditor": {
+    "safety_flags": [
+      {
+        "level": "WARNING",
+        "message": "Orthostatic vitals are missing from objective documentation.",
+        "requires_review": true
+      }
+    ],
+    "confidence_score": 80,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "R42",
+        "description": "Dizziness and giddiness",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "FOLLOWUP",
+        "item": "Repeat orthostatic vitals in triage",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

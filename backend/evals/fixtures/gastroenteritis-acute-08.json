@@ -1,0 +1,60 @@
+{
+  "case_id": "gastroenteritis-acute-08",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Acute onset of 4 watery stools, 2 episodes of vomiting, and mild abdominal cramps since yesterday evening.",
+    "objective": "Temp 99.6 F, BP 114/72 mmHg, pulse 90 bpm. Moist mucous membranes; abdomen soft with hyperactive bowel sounds, no rebound tenderness.",
+    "assessment": "Acute infectious gastroenteritis with nausea, vomiting, and diarrhea.",
+    "plan": "Oral rehydration solution (ORS) frequently and ondansetron 4 mg PO PRN for nausea."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 90,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "A09",
+        "description": "Infectious gastroenteritis and colitis, unspecified",
+        "code_type": "ICD-10-CM"
+      },
+      {
+        "code": "R11.2",
+        "description": "Nausea with vomiting, unspecified",
+        "code_type": "ICD-10-CM"
+      },
+      {
+        "code": "R19.7",
+        "description": "Diarrhea, unspecified",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Ondansetron 4 mg PO PRN nausea",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "case_id": "ankle-sprain-injury-14",
+  "synthetic": true,
+  "note": "Written for evaluation. No real patient.",
+  "scribe": {
+    "detected_language": "English",
+    "subjective": "Right ankle inversion injury earlier today after stepping off a curb while jogging.",
+    "objective": "Mild lateral right ankle swelling and ATFL tenderness; no malleolar bony tenderness; able to bear weight for four steps.",
+    "assessment": "Acute uncomplicated sprain of right ankle.",
+    "plan": "RICE protocol (rest, ice, compression elastic wrap, elevation) and paracetamol 500 mg PO PRN for pain."
+  },
+  "auditor": {
+    "safety_flags": [],
+    "confidence_score": 92,
+    "corrections": {}
+  },
+  "billing": {
+    "billing_codes": [
+      {
+        "code": "S93.401A",
+        "description": "Unspecified sprain of right ankle, initial encounter",
+        "code_type": "ICD-10-CM"
+      }
+    ],
+    "intents": [
+      {
+        "type": "MEDICINE",
+        "item": "Paracetamol 500 mg PO PRN pain",
+        "urgency": "routine"
+      }
+    ]
+  },
+  "usage": {
+    "scribe": {
+      "prompt_tokens": 220,
+      "completion_tokens": 110,
+      "total_tokens": 330
+    },
+    "auditor": {
+      "prompt_tokens": 260,
+      "completion_tokens": 70,
+      "total_tokens": 330
+    },
+    "billing": {
+      "prompt_tokens": 190,
+      "completion_tokens": 60,
+      "total_tokens": 250
+    }
+  }
+}
