@@ -288,6 +288,7 @@ def test_failed_login_lockout_returns_429_for_15_minutes(auth_client, monkeypatc
 
     clock = [1000.0]
     monkeypatch.setattr("app.api.routes_auth.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("app.middleware.rate_limiter.time.monotonic", lambda: clock[0])
 
     for _ in range(5):
         r = client.post("/api/v1/auth/login", json={"username": "dr_lock", "password": "wrong"})

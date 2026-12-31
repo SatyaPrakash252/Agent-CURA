@@ -17,15 +17,21 @@ from alembic.config import Config as AlembicConfig
 from sqlalchemy import create_engine, text
 
 from app.core.retry import llm_circuit_breaker
+from app.middleware.rate_limiter import reset_rate_limiter_state
+from app.services.quota import reset_quota_state
 
 
 @pytest.fixture(autouse=True)
 def _isolate_resilience_and_worker(monkeypatch):
-    """Keep circuit breaker clean and prevent unintended background polling in unit tests."""
+    """Keep circuit breaker, rate limiter, and quota state clean in unit tests."""
     llm_circuit_breaker.reset()
+    reset_rate_limiter_state()
+    reset_quota_state()
     monkeypatch.setenv("WORKER_ENABLED", "false")
     yield
     llm_circuit_breaker.reset()
+    reset_rate_limiter_state()
+    reset_quota_state()
 
 
 @pytest.fixture(scope="session")
