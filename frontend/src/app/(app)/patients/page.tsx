@@ -1,13 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import PatientList from '../../components/patients/PatientList';
-import Dialog from '../../components/ui/Dialog';
-import Button from '../../components/ui/Button';
-import StatusChip from '../../components/ui/StatusChip';
-import { API_V1 } from '../../lib/constants';
-import { authFetch } from '../../lib/authClient';
-import type { PatientResponse, ConsultationResult } from '../../types';
+import PatientList from '@/components/patients/PatientList';
+import Dialog from '@/components/ui/Dialog';
+import Button from '@/components/ui/Button';
+import StatusChip from '@/components/ui/StatusChip';
+import { API_V1 } from '@/lib/constants';
+import { authFetch } from '@/lib/authClient';
+import type { PatientResponse, ConsultationResult } from '@/types';
 
 export default function PatientsPage() {
   const [patients, setPatients] = useState<PatientResponse[]>([]);

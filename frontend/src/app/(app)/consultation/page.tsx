@@ -1,25 +1,25 @@
 'use client';
 
 import React, { useState, useCallback, useRef, useEffect } from 'react';
-import AudioRecorder from '../../components/consultation/AudioRecorder';
-import LiveTranscript from '../../components/consultation/LiveTranscript';
-import SpeakerLabels from '../../components/consultation/SpeakerLabels';
-import SOAPNote from '../../components/clinical/SOAPNote';
-import BillingCodes from '../../components/clinical/BillingCodes';
-import FHIRActions from '../../components/clinical/FHIRActions';
-import SafetyAlerts from '../../components/clinical/SafetyAlerts';
-import Button from '../../components/ui/Button';
-import { ToastContainer } from '../../components/ui/Toast';
-import { API_BASE_URL, API_V1 } from '../../lib/constants';
-import { authFetch } from '../../lib/authClient';
-import { useToast } from '../../hooks/useToast';
-import { generateReport } from '../../lib/generateReport';
+import AudioRecorder from '@/components/consultation/AudioRecorder';
+import LiveTranscript from '@/components/consultation/LiveTranscript';
+import SpeakerLabels from '@/components/consultation/SpeakerLabels';
+import SOAPNote from '@/components/clinical/SOAPNote';
+import BillingCodes from '@/components/clinical/BillingCodes';
+import FHIRActions from '@/components/clinical/FHIRActions';
+import SafetyAlerts from '@/components/clinical/SafetyAlerts';
+import Button from '@/components/ui/Button';
+import { ToastContainer } from '@/components/ui/Toast';
+import { API_BASE_URL, API_V1 } from '@/lib/constants';
+import { authFetch } from '@/lib/authClient';
+import { useToast } from '@/hooks/useToast';
+import { generateReport } from '@/lib/generateReport';
 import type {
   SpeakerSegment,
   TranscriptChunk,
   ConsultationResult,
   FailureReason,
-} from '../../types';
+} from '@/types';
 
 type View = 'record' | 'results';
 

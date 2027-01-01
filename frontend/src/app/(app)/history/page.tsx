@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import StatusChip from '../../components/ui/StatusChip';
-import { API_V1 } from '../../lib/constants';
-import { authFetch } from '../../lib/authClient';
+import StatusChip from '@/components/ui/StatusChip';
+import { API_V1 } from '@/lib/constants';
+import { authFetch } from '@/lib/authClient';
 
 interface HistoryRecord {
   session_id: string;

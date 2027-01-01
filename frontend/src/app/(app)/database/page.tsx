@@ -1,14 +1,14 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import StatusChip from '../../components/ui/StatusChip';
-import Button from '../../components/ui/Button';
-import Dialog from '../../components/ui/Dialog';
-import { ToastContainer } from '../../components/ui/Toast';
-import { useToast } from '../../hooks/useToast';
-import { useAuth } from '../../hooks/useAuth'; // updated ref
-import { API_V1 } from '../../lib/constants';
-import { authFetch } from '../../lib/authClient';
+import StatusChip from '@/components/ui/StatusChip';
+import Button from '@/components/ui/Button';
+import Dialog from '@/components/ui/Dialog';
+import { ToastContainer } from '@/components/ui/Toast';
+import { useToast } from '@/hooks/useToast';
+import { useAuth } from '@/hooks/useAuth'; // updated ref
+import { API_V1 } from '@/lib/constants';
+import { authFetch } from '@/lib/authClient';
 
 interface DBTable {
   name: string;
