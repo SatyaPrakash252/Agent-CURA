@@ -1,4 +1,5 @@
 import React from 'react';
+import { Ribbon } from '@/components/ribbon/Ribbon';
 
 export interface RibbonBandProps {
   wordCount: number;
@@ -24,7 +25,7 @@ export function RibbonBand({ wordCount, durationSeconds, note }: RibbonBandProps
     <section
       id="ribbon"
       aria-labelledby="heading-ribbon"
-      className="w-full min-h-[60vh] lg:min-h-screen border-t border-b border-ink bg-surface px-page py-12 flex flex-col justify-between gap-6"
+      className="scroll-mt-rail w-full min-h-[60vh] lg:min-h-screen border-t border-b border-ink bg-surface px-page py-12 flex flex-col justify-between gap-6"
     >
       <div className="max-w-container mx-auto w-full flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div className="space-y-2 max-w-prose">
@@ -39,24 +40,14 @@ export function RibbonBand({ wordCount, durationSeconds, note }: RibbonBandProps
           <span className="font-mono text-meta text-ink-70 tabular-nums">
             {wordCount} words · {durationSeconds}s
           </span>
-          <a
-            href="#ribbon-structured"
-            className="inline-flex min-h-[44px] items-center border border-ink bg-paper px-3 py-1 font-mono text-meta text-ink hover:bg-ink hover:text-paper transition-colors duration-state ease-ui"
-          >
-            Structured view
-          </a>
         </div>
       </div>
 
-      {/* Static SVG fallback rendered in SSR HTML so LCP never waits on 3D or JS */}
       <div className="max-w-container mx-auto w-full">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/ribbon-poster.svg"
-          width={1200}
-          height={480}
-          alt={`A ${Math.round(durationSeconds)}-second consultation drawn as one ribbon of ${wordCount} words resolving into four note sections`}
-          className="w-full h-auto border border-rule bg-paper block"
+        <Ribbon
+          wordCount={wordCount}
+          durationSeconds={durationSeconds}
+          icdCodes={note.icd}
         />
       </div>
 
