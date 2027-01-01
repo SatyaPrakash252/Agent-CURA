@@ -415,7 +415,7 @@ export default function ConsultationPage() {
               <div className="space-y-1.5 animate-in">
                 <label className="text-[11.5px] text-[var(--text-muted)] font-bold uppercase tracking-wider block">Select Active Patient Context</label>
                 {existingPatients.length === 0 ? (
-                  <p className="text-[12.5px] text-[var(--text-muted)] py-1.5">No patients registered in database. Toggle "New Patient" above.</p>
+                  <p className="text-[12.5px] text-[var(--text-muted)] py-1.5">No patients registered in database. Toggle &ldquo;New Patient&rdquo; above.</p>
                 ) : (
                   <select
                     value={patientId}

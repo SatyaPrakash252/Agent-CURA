@@ -1,0 +1,90 @@
+/* ==========================================================================
+   CURA Design Tokens — "The Instrument"
+   Verified palette, 8-step fluid type scale, spacing, radii, and motion.
+   ========================================================================== */
+
+:root {
+  /* Color tokens (6 structural/text/rule values + 1 semantic accent)
+     Measured WCAG 2.1 contrast ratios on --paper (#F4F3EF):
+     - --ink (#131614): 16.41:1
+     - --ink-70 (#3B403D): 9.52:1
+     - --ink-55 (#5C625E): 5.62:1 (lightest allowed text anywhere)
+     - --rule (#D5D2C8): 1.36:1 (non-informational hairlines only)
+     - --accent (#9B2C1F): 6.82:1 (meaning: human review / safety / failure)
+     Never use --accent on dark #131614 bands (2.41:1 fails AA). */
+  --paper: #F4F3EF;
+  --surface: #FFFFFF;
+  --ink: #131614;
+  --ink-70: #3B403D;
+  --ink-55: #5C625E;
+  --rule: #D5D2C8;
+  --accent: #9B2C1F;
+
+  /* Fluid Type Scale (mobile 390px -> desktop 1200px+ cleanly in rem) */
+  --text-display: clamp(2.5rem, 1.658rem + 3.457vw, 4.25rem);
+  --leading-display: 0.98;
+  --tracking-display: -0.03em;
+
+  --text-h1: clamp(1.875rem, 1.454rem + 1.728vw, 2.75rem);
+  --leading-h1: 1.02;
+  --tracking-h1: -0.025em;
+
+  --text-h2: clamp(1.5rem, 1.319rem + 0.741vw, 1.875rem);
+  --leading-h2: 1.12;
+  --tracking-h2: -0.02em;
+
+  --text-h3: clamp(1.1875rem, 1.127rem + 0.247vw, 1.3125rem);
+  --leading-h3: 1.25;
+  --tracking-h3: -0.01em;
+
+  --text-body-lg: clamp(1.0625rem, 1.033rem + 0.123vw, 1.125rem);
+  --leading-body-lg: 1.6;
+  --tracking-body-lg: 0em;
+
+  --text-body: 1rem;
+  --leading-body: 1.55;
+  --tracking-body: 0em;
+
+  --text-meta: 0.8125rem;
+  --leading-meta: 1.45;
+  --tracking-meta: 0.02em;
+
+  --text-micro: 0.71875rem;
+  --leading-micro: 1.35;
+  --tracking-micro: 0.08em;
+
+  /* Weights: strictly 400 and 500 */
+  --weight-regular: 400;
+  --weight-medium: 500;
+
+  /* Grid, Spacing Scale & Measure */
+  --grid-max-width: 1200px;
+  --grid-gutter: 24px;
+  --page-margin: clamp(20px, 5vw, 64px);
+  --rail-height: 56px;
+  --measure-prose: 34rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+  --space-32: 128px;
+
+  /* Shape & Elevation (zero radius except inputs/status chips at 2px; zero blur shadow) */
+  --radius-none: 0px;
+  --radius-control: 2px;
+  --shadow-dialog: 2px 2px 0 var(--ink);
+
+  /* Motion Tokens */
+  --dur-state: 90ms;
+  --dur-move: 180ms;
+  --dur-panel: 320ms;
+  --dur-narrative: 640ms;
+  --ease-ui: cubic-bezier(0.2, 0, 0, 1);
+  --ease-narrative: cubic-bezier(0.65, 0, 0.35, 1);
+}
