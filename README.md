@@ -1,302 +1,215 @@
-# 🛡️ Project Cura — Agentic Clinical Documentation OS
+# Agent-CURA — Clinical Documentation Research & Portfolio Prototype
 
-***Winner / Premier Submission for the Cognizant Technoverse Hackathon 2026 (Healthcare & Life Sciences Track)***
+> Developed as a submission for the **Cognizant Technoverse Hackathon 2026** (Healthcare & Life Sciences track), then hardened for reliability, authorization, multi-tenant PostgreSQL persistence, evaluation, observability, and free-tier quota safety.
 
-> AI-powered healthcare documentation platform with real-time voice transcription, multi-agent SOAP note generation, automated ICD-10 billing, clinical safety auditing, and FHIR-compliant output.
-
----
-
-## 🏆 Cognizant Technoverse Hackathon 2026 Submission
-
-Project Cura was developed as a flagship AI agent framework for the **Cognizant Technoverse Hackathon 2026**. It targets the massive administrative burden and burnout faced by modern physicians (saving up to 3 hours daily on clinical documentation).
-
-### Key Hackathon Innovations:
-1. **Agentic Orchestration & Bypass Logic:** Coordinates Scribe (Llama 3.3 70B), Clinical Auditor, and Billing Engine agents in an optimized sequence. Automatically bypasses diarizer LLM refinement when native Deepgram stream diarization is active, saving **2+ seconds** of finalization latency.
-2. **Offline-First Resilience & Startup Lifespan Warming:** Implements a self-healing hybrid database engine. Supabase cloud schema and DNS connectivity are pre-checked and SQLite tables warmed during application **lifespan startup**, eliminating first-request latency. Instantly redirects queries locally to SQLite if the cloud connection encounters errors.
-3. **Dual-Engine Speech-to-Text Pipeline:** Delivers sub-100ms real-time audio transcription over WebSockets utilizing **Deepgram Nova-2** (with native diarization and structural paragraph formatting) and a 30s heartbeat failsafe. Gracefully falls back to a CPU-optimized local **faster-whisper** engine under poor network states.
-4. **Clinical Speaker Swapping & UI Polish:** Provides a custom glowing metallic SVG branding logo and visual audio waveform equalization canvas. Integrated an instant **"Swap Speakers"** (🔁) action control allowing physicians to correct diarization mismatches in a single click.
-5. **HL7 FHIR & ICD-10 Compliant:** Auto-generates standard-compliant JSON FHIR bundles containing conditions, encounters, and medication requests mapped directly to official ICD-10-CM codes.
+CURA streams consultation audio over WebSockets, transcribes speech with Deepgram (with local `faster-whisper` fallback), and runs a three-stage LLM pipeline (**Scribe → Auditor → Billing**) plus deterministic clinical/drug safety checks to draft a SOAP note, suggest ICD-10-CM codes from a `100`-code local subset, and build an HL7 FHIR R4 transaction bundle.
 
 ---
 
-## 🏗️ Architecture & Systems Map
+## What this is not
+
+> CURA is a research and portfolio project. It is not a medical device, it is not clinically validated, and it is not HIPAA, DPDP or GDPR compliant. It must not be used with real patient data. Do not record a real consultation with it. Do not enter a real name, address, phone number or identifier. Everything in the demo database is invented. A clinician is responsible for every note; this tool drafts, it does not decide. ICD-10 codes are suggestions and are validated only against a 100-code local subset, not the full code set.
+
+---
+
+## Architecture Overview
+
+CURA uses a split free-tier deployment (**Vercel Hobby** frontend + **Render Free** Docker backend) with **Supabase PostgreSQL**, **Supabase Storage**, **Upstash Redis REST**, **Groq Cloud**, **Deepgram**, and optional **Sentry Developer** / **UptimeRobot** monitoring. Detailed diagrams and constraints live in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ```mermaid
-graph TD
-    subgraph Frontend ["Next.js 14 Web Client (Standalone Docker — 218 MB)"]
-        A[Sidebar/Navigation] --> B[Dashboard View]
-        A --> C[Consultation Workspace]
-        A --> D[Patients Directory]
-        A --> E[Database Explorer]
-        A --> F[History Log]
-        
-        C --> G[AudioRecorder + ClinicalAgentOrb]
-        G -->|"PCM 16kHz WebSocket"| WS[WebSocket Stream]
-        C --> I[LiveTranscript UI]
-        I --> J[Swap Speakers 🔁]
-        C --> K[SOAP Note Workspace]
-    end
-
-    subgraph Backend ["FastAPI Server (Docker — 942 MB)"]
-        L[CORS & Rate Limiter] --> M[JWT Auth Middleware]
-        M --> N["Versioned API Routers /api/v1"]
-        
-        N --> O[ws_audio Router]
-        N --> P[consultation Router]
-        N --> Q[patients Router]
-        N --> R[database Router]
-        N --> AUTH[auth Router]
-        N --> FHIR_R[fhir Router]
-        
-        O --> S{"Speech-to-Text Engine"}
-        S -->|"Primary (Cloud)"| T["Deepgram Nova-2 WebSocket<br/>Sub-100ms latency"]
-        S -->|"Fallback (Local)"| U["faster-whisper small<br/>CPU-optimized int8"]
-        
-        P --> V[Orchestrator Agent Sequence]
-        V --> W["Scribe Agent<br/>Llama 3.3 70B via Groq"]
-        V --> X["Auditor Agent<br/>Llama 3.1 8B"]
-        V --> Y["Billing Agent<br/>Llama 3.1 8B"]
-        
-        V --> Z[CuraSafety Service]
-        Z --> AA["PII Redaction<br/>Drug Interaction Audit"]
-        
-        V --> AB[FHIR R4 Bundle Builder]
-    end
-
-    subgraph Storage ["Database & Persistence"]
-        AC{"Hybrid DB Router"}
-        AC -->|"Cloud Mode"| AD["Supabase PostgreSQL<br/>(with RLS policies)"]
-        AC -->|"Fallback Mode"| AE["SQLite cura_local.db<br/>(auto-created on startup)"]
-    end
-
-    WS -->|"Real-time audio"| O
-    Frontend -->|"REST API"| Backend
-    Backend -->|"SQL / HTTP"| Storage
+flowchart LR
+    UI["Next.js Client on Vercel Hobby"] -->|"HTTPS JWT + REST"| API["FastAPI API on Render Free"]
+    UI -->|"WSS Audio + ?token=jwt"| WS["WebSocket Audio Gateway"]
+    API -->|"Rate Limits & Daily Quotas"| Redis["Upstash Redis REST"]
+    API -->|"202 Accepted + jobs Queue"| PG["Supabase PostgreSQL"]
+    WS -->|"Live Stream (capped 60 min/day)"| DG["Deepgram Cloud"]
+    WS -.->|"Fallback"| Whisper["faster-whisper CPU"]
+    WS -->|"WAV/WebM Upload"| Storage["Supabase Storage"]
+    PG --> Worker["Single-Instance Async Worker"]
+    Worker -->|"Scribe -> Auditor -> Billing"| Groq["Groq Cloud Free Models"]
 ```
 
-## 🧠 Multi-Agent Pipeline
+---
 
-| Agent | Model | Role |
-|-------|-------|------|
-| **Scribe** | Llama 3.3 70B (Groq) | SOAP note generation with multilingual translation |
-| **Auditor** | Llama 3.1 8B (Groq) | Clinical accuracy validation, hallucination detection |
-| **Billing** | Llama 3.1 8B (Groq) | ICD-10-CM code extraction, intent classification |
-| **Diarizer** | Llama 3.1 8B (Groq) | Speaker label refinement (bypassed when Deepgram active) |
+## Measured
 
-## ⚡ Tech Stack
+Every figure below traces directly to a repository command or CI check run; anything not measured in this environment is omitted or labeled **not measured**.
 
-| Layer | Technology |
-|-------|-----------|
-| **Frontend** | Next.js 14, TypeScript, TailwindCSS |
-| **Backend** | FastAPI, Python 3.11, Uvicorn |
-| **Primary STT** | Deepgram Nova-2 (Cloud WebSocket, native diarization) |
-| **Fallback STT** | faster-whisper (local CPU, int8 quantized) |
-| **LLM** | Groq Cloud (Llama 3.3 70B + Llama 3.1 8B) |
-| **Database** | Supabase PostgreSQL (cloud) + SQLite (local fallback) |
-| **Auth** | JWT (PyJWT) with admin bootstrap |
-| **Interop** | HL7 FHIR R4, ICD-10-CM |
-| **Container** | Docker multi-stage builds + Docker Compose |
-| **Deployment** | Vercel (frontend) + Render.com (backend), free tier |
+### 1. Test Suite & Static Checks
 
-## 🐳 Docker Image Sizes
+| Check | Exact Scope & Command | Observed Result |
+| --- | --- | --- |
+| **Lint & Format** | `ruff check backend` ; `ruff format --check backend` | `All checks passed!`; `73 files already formatted` |
+| **Non-DB Backend Unit Suite** | `PYTHONPATH=backend pytest backend/tests -q --ignore=backend/tests/test_auth_flow.py --ignore=backend/tests/test_tenancy.py --ignore=backend/tests/test_repository.py --ignore=backend/tests/test_jobs_and_idempotency.py --cov=backend/app --cov-fail-under=60 --cov-report=term-missing` | **`148 passed`**; **`69%`** line coverage (`3,552` stmts; `4` Postgres integration suites skipped locally without local DB, verified in CI) |
+| **Full CI (`ci / test` incl. Postgres 16)** | GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on `master` commit [`f33eae4`](https://github.com/SatyaPrakash252/Agent-CURA/actions/runs/53181981685) | **`success`** (Alembic `upgrade head`, offline eval, full `pytest backend/tests` incl. 4 Postgres suites, `>=60%` coverage gate) |
+| **CodeQL SAST** | GitHub Actions workflow [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml) on `master` commit [`f33eae4`](https://github.com/SatyaPrakash252/Agent-CURA/actions/runs/53181981556) | **`success`** (`0` alerts in changed code) |
 
-| Service | Image Size | Notes |
-|---------|-----------|-------|
-| **Frontend** | **218 MB** | Next.js standalone output, tree-shaken |
-| **Backend** | **942 MB** | Python 3.11-slim + faster-whisper + dependencies |
+### 2. Evaluation Harness (Synthetic Vignettes Only — No Real Patients)
 
-## 🚀 Quick Start
+| Run | Command | Measured Numbers |
+| --- | --- | --- |
+| **Offline Regression (`FakeProvider`, `26` synthetic cases)** | `cd backend && python -m evals.run_eval --gold evals/gold/consultations.jsonl --provider fake --out evals/last_run.json` | `code_precision=0.9429`, `code_recall=0.9706`, **`code_f1=0.9565`**, `category_f1=0.9855`, `exact_match_rate=0.9231`, `soap_fact_coverage.overall=0.9353` (*recall proxy, not accuracy*), **`hallucination_count=0`**, `drug_interaction_check=4/4` *(proves deterministic pipeline wiring, not live LLM weights)* |
+| **Live Groq Spot Check (`5` synthetic cases, `2026-12-31`)** | `cd backend && python -m evals.run_eval --gold evals/gold/consultations.jsonl --provider groq --limit 5 --delay-seconds 7 --out evals/real_run_2026-12-30.json` ([`real_run_2026-12-30.json`](backend/evals/real_run_2026-12-30.json)) | `code_precision=0.8333`, `code_recall=0.8333`, **`code_f1=0.8333`**, `category_f1=0.8333`, `exact_match_rate=0.60`, `soap_fact_coverage.overall=1.0` (*recall proxy*), **`hallucination_count=0`**, total LLM latency `p50=2704.0 ms` / `p95=4562.0 ms`, `15` Groq calls (`3.0` mean/case), **`3,532.8`** mean total tokens/case, confidence delta `+2.5` (`95.0` exact-match vs `92.5` non-exact) |
+| **Live Acoustic WER (`faster-whisper` / Deepgram mic)** | — | **Not measured** (text-input evals report `0.0` WER on verbatim transcripts against `reference_transcript_text`) |
+| **Clinical Diagnostic Accuracy / Time Saved** | — | **Not measured** (`gold` cases are author-created synthetic vignettes; `owner_reviewed_baseline` is currently `false`) |
+
+### 3. Free-Tier Daily Ceilings
+
+- **`~30` consultations/day per org** under `LLM_CALLS_PER_DAY=90` at `3` LLM calls per consultation (Scribe + Auditor + Billing; `~22/day` if Stage 0 Diarizer Refiner also runs), keeping a buffer under Groq Free's `100` RPD limit.
+- **`60` audio minutes/day (`3,600` seconds) per org** (`AUDIO_MINUTES_PER_DAY=60`) across Deepgram streaming/tokens before returning HTTP `429` (`quota_exceeded`).
+- See [`docs/QUOTA_MODEL.md`](docs/QUOTA_MODEL.md) and [`docs/FREE_TIERS.md`](docs/FREE_TIERS.md) for the full arithmetic.
+
+---
+
+## Multi-Agent Pipeline & Guardrails
+
+| Stage | Component | Model / Rule Engine (Configurable via Env) | Behavior |
+| --- | --- | --- | --- |
+| **0 (Conditional)** | `DiarizerRefinerAgent` | `openai/gpt-oss-20b` (`LLM_MODEL_REFINER`) | Relabels fallback speaker segments; bypassed when `DEEPGRAM_API_KEY` is active |
+| **1** | `ScribeAgent` | `openai/gpt-oss-120b` (`LLM_MODEL_SCRIBE`) | Generates structured SOAP fields; on total failure returns `soap=None` + bounded `failure_reason` (`llm_unavailable`, `llm_timeout`, `invalid_model_output`, `transcription_empty`) so raw errors are never saved as clinical notes |
+| **2** | `AuditorAgent` | `openai/gpt-oss-20b` (`LLM_MODEL_AUDITOR`) | Produces safety flags & optional corrections; emits self-reported score (not calibrated accuracy) |
+| **3** | `BillingAgent` | `openai/gpt-oss-20b` (`LLM_MODEL_BILLING`) | Extracts clinical intents and ICD-10-CM candidates checked against the `100`-code local table [`icd10_lookup.py`](backend/app/utils/icd10_lookup.py) |
+| **Post** | `CuraSafety` & `fhir_bridge` | Regex PII + `12` interaction pairs / `10` dosage ranges | Flags critical terms & drug interactions in [`drug_safety.py`](backend/app/services/drug_safety.py) and builds an FHIR R4 transaction `Bundle` |
+
+---
+
+## Tech Stack
+
+- **Frontend:** Next.js 14 (App Router), TypeScript, Tailwind CSS (deployed on Vercel Hobby).
+- **Backend:** Python 3.11+, FastAPI, Uvicorn, Pydantic v2 (`pydantic-settings`), LangChain (`langchain-groq`), PyJWT + `passlib[bcrypt]`, SQLAlchemy 2.0, `psycopg2-binary`, Alembic, `httpx`, `websockets`, `sentry-sdk[fastapi]`.
+- **Speech-to-Text:** Deepgram Cloud WebSocket (`nova-2`) with local `faster-whisper` (`small`, CPU `int8`) fallback.
+- **Database & Storage:** Supabase PostgreSQL (Supavisor transaction pooler `6543` runtime / direct `5432` Alembic migrations) + Supabase Storage (`audio-recordings` bucket).
+- **Rate Limiting & Quotas:** Upstash Redis REST (`EVAL` Lua sliding windows & UTC daily counters) with automatic process-local memory fallback.
+
+---
+
+## Local Quick Start
 
 ### Prerequisites
-- Python 3.10+
-- Node.js 18+
-- Groq API key ([console.groq.com](https://console.groq.com))
-- Supabase project ([supabase.com](https://supabase.com))
-- Deepgram API key ([console.deepgram.com](https://console.deepgram.com)) — *optional but recommended*
+- Python `3.11+` and Node.js `18+`
+- Docker Desktop (for local `postgres:16-alpine`) or a Supabase PostgreSQL project
+- Groq API key ([`console.groq.com`](https://console.groq.com))
+- Deepgram API key ([`console.deepgram.com`](https://console.deepgram.com)) — optional; falls back to local CPU `faster-whisper` when unset
 
-### 1. Clone & Configure
+### 1. Configure Environment & Start Local PostgreSQL
 ```bash
 git clone https://github.com/SatyaPrakash252/Agent-CURA.git
 cd Agent-CURA
 cp .env.example .env
-# Edit .env with your actual API keys
+# Edit .env with GROQ_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
+# strong JWT_SECRET_KEY (>=32 chars), strong ADMIN_PASSWORD, and DATABASE_URL / DIRECT_URL
+
+docker compose up -d db
 ```
 
-### 2. Set Up Database
-Run the SQL migration in your Supabase SQL Editor:
+### 2. Install Dependencies & Run Alembic Migrations
 ```bash
-# Copy contents of backend/migrations/001_create_tables.sql
-# Paste into Supabase SQL Editor → Run
-```
-
-> **Note:** If you skip this step, Project Cura automatically falls back to a local SQLite database (`cura_local.db`) — no setup required!
-
-### 3. Start Backend
-```bash
-cd backend
 python -m venv .venv
-.venv\Scripts\activate  # Windows
-pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
+
+pip install -r backend/requirements.txt -r backend/requirements-dev.txt
+alembic -c backend/alembic.ini upgrade head
 ```
 
-### 4. Start Frontend
+### 3. Start Backend & Frontend
 ```bash
+# Terminal 1 — Backend (from backend/)
+cd backend
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+
+# Terminal 2 — Frontend (from frontend/)
 cd frontend
 npm install
 npm run dev
 ```
-
-### 5. Open App
-- Frontend: http://localhost:3000
-- API Docs: http://localhost:8000/docs
-- Default login: `admin` / `admin123`
-
-## 🐳 Docker Deployment (Local)
-
-```bash
-# Build and start all services
-docker-compose up --build -d
-
-# Check status (both should show "healthy")
-docker-compose ps
-
-# View logs
-docker-compose logs -f backend
-
-# Stop
-docker-compose down
-```
-
-## ☁️ Cloud Deployment (Vercel + Render)
-
-Project Cura uses a split deployment for optimal performance:
-- **Frontend** → [Vercel](https://vercel.com) (zero cold starts, global edge CDN, free tier)
-- **Backend** → [Render.com](https://render.com) (Docker support, free tier)
-
-### Step 1: Deploy Backend on Render
-1. Go to [Render Dashboard](https://dashboard.render.com) → **New** → **Blueprint**
-2. Connect your `Agent-CURA` GitHub repo
-3. Render auto-detects `render.yaml` and creates the backend service
-4. Set these environment variables in the Render dashboard:
-   - `GROQ_API_KEY` — Your Groq API key
-   - `SUPABASE_URL` — Your Supabase project URL
-   - `SUPABASE_KEY` — Your Supabase anon key
-   - `DEEPGRAM_API_KEY` — Your Deepgram API key
-   - `ADMIN_PASSWORD` — Choose a secure admin password
-   - `CORS_ORIGINS` — Your Vercel frontend URL (e.g., `https://project-cura.vercel.app,http://localhost:3000`)
-5. Deploy and note your backend URL (e.g., `https://project-cura-backend.onrender.com`)
-
-### Step 2: Deploy Frontend on Vercel
-1. Go to [Vercel Dashboard](https://vercel.com/dashboard) → **Add New Project**
-2. Import your `Agent-CURA` GitHub repo
-3. Set **Root Directory** to `frontend`
-4. Add environment variable:
-   - `NEXT_PUBLIC_API_BASE_URL` = your Render backend URL (e.g., `https://project-cura-backend.onrender.com`)
-5. Deploy — Vercel auto-detects Next.js and builds optimally
-
-### Important Notes:
-- Render free tier services spin down after 15 min of inactivity; first request may take 30-60s to cold start
-- Vercel has zero cold starts — the frontend is always instant
-- Update `CORS_ORIGINS` on the backend whenever you change the frontend URL
-
-## 🧪 Running Tests
-
-```bash
-cd backend
-pip install pytest pytest-asyncio httpx
-python -m pytest tests/ -v
-```
-
-**Result:** 52 tests passing (safety, schemas, FHIR, routes)
-
-## 📁 Project Structure
-
-```
-Agent-CURA/
-├── backend/
-│   ├── app/
-│   │   ├── agents/          # AI agents (Scribe, Auditor, Billing, Diarizer)
-│   │   ├── api/             # REST routes & WebSocket handler
-│   │   ├── middleware/      # Auth (JWT) & Rate Limiter
-│   │   ├── models/          # Pydantic schemas & database client
-│   │   ├── services/        # Transcriber, Safety, FHIR, Drug Safety
-│   │   └── utils/           # ICD-10 lookup
-│   ├── migrations/          # SQL migration scripts
-│   ├── tests/               # pytest test suite (52 tests)
-│   ├── Dockerfile           # Multi-stage Python 3.11-slim build
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── app/             # Next.js pages (dashboard, consultation, patients, history, login, database)
-│   │   ├── components/      # React components (clinical, consultation, layout, patients, ui)
-│   │   ├── hooks/           # Custom hooks (useAuth, useToast, useWebSocket)
-│   │   ├── lib/             # Utilities (API, constants, PDF generation)
-│   │   └── types/           # TypeScript type definitions
-│   ├── public/              # Static assets & PWA manifest
-│   ├── Dockerfile           # Multi-stage Node 18-alpine standalone build
-│   └── package.json
-├── .env.example             # Environment variable template
-├── .gitignore
-├── .dockerignore
-├── docker-compose.yml       # Local Docker orchestration
-├── render.yaml              # Render.com deployment blueprint
-├── SETUP_GUIDE.md           # Detailed setup instructions
-└── README.md
-```
-
-## 🔒 Security Features
-
-- **JWT Authentication** — Token-based auth with configurable expiry
-- **PII Redaction** — Automatic masking of Aadhaar, PAN, phone, email, names
-- **Rate Limiting** — Per-IP request throttling (30 req/min default)
-- **Clinical Safety** — High-risk term flagging with mandatory review
-- **Drug Interactions** — 12+ interaction pairs, dosage range validation
-- **Audit Logging** — All access and actions logged for compliance
-- **Non-root Docker** — Containers run as unprivileged `cura` user
-- **RLS Policies** — Row-Level Security on Supabase tables
-- **CORS Protection** — Configurable allowed origins via environment variable
-
-## 📊 API Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/api/v1/auth/login` | Authenticate and get JWT |
-| `POST` | `/api/v1/auth/signup` | Doctor self-registration |
-| `GET` | `/api/v1/auth/me` | Current user info |
-| `GET` | `/api/v1/health` | System health check |
-| `POST` | `/api/v1/consultation/start` | Start consultation session |
-| `POST` | `/api/v1/consultation/finalize` | Process transcript through AI pipeline |
-| `GET` | `/api/v1/consultation/stats/dashboard` | Dashboard metrics |
-| `GET` | `/api/v1/consultation/{id}` | Get consultation result |
-| `GET` | `/api/v1/consultation/{id}/fhir` | Get FHIR bundle |
-| `GET` | `/api/v1/patients/` | List patients |
-| `POST` | `/api/v1/patients/` | Create patient |
-| `GET` | `/api/v1/patients/{id}/history` | Patient consultation history |
-| `GET` | `/api/v1/database/tables` | List database tables |
-| `GET` | `/api/v1/database/tables/{name}` | Browse table rows |
-| `POST` | `/api/v1/fhir/transmit/{session_id}` | Record FHIR transmission |
-| `WS` | `/ws/v1/audio/{session_id}` | Real-time audio streaming + transcription |
-
-## 🌐 Environment Variables
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `GROQ_API_KEY` | ✅ | Groq API key for LLM access |
-| `SUPABASE_URL` | ✅ | Supabase project URL |
-| `SUPABASE_KEY` | ✅ | Supabase anon/service key |
-| `DEEPGRAM_API_KEY` | ⭐ | Deepgram API key for cloud STT (highly recommended) |
-| `JWT_SECRET_KEY` | ✅ | Secret for JWT signing (auto-generated on Render) |
-| `WHISPER_MODEL_SIZE` | ❌ | `tiny`, `base`, `small` (default: `small`) |
-| `ADMIN_USERNAME` | ❌ | Default admin username (default: `admin`) |
-| `ADMIN_PASSWORD` | ❌ | Default admin password (default: `admin123`) |
-| `CORS_ORIGINS` | ❌ | Comma-separated allowed origins (default: localhost) |
-| `NEXT_PUBLIC_API_BASE_URL` | ❌ | Backend URL for cloud frontend builds |
-
-## 📜 License
-
-This project is for educational and research purposes.
+- Frontend: `http://localhost:3000`
+- Local API Docs (`APP_ENV=development` only): `http://localhost:8000/docs`
+- First-run admin login uses `ADMIN_USERNAME` (default `admin`) and your `ADMIN_PASSWORD` from `.env`, then requires an immediate password change via `/api/v1/auth/change-password`.
 
 ---
 
-Built with ❤️ for healthcare innovation.
+## Testing & Evaluation
+
+```bash
+# Code style & lint
+ruff check backend
+ruff format --check backend
+
+# Full test suite (requires local Postgres via `docker compose up -d db`)
+PYTHONPATH=backend pytest backend/tests -q --cov=backend/app --cov-fail-under=60 --cov-report=term-missing
+
+# Offline evaluation regression suite (zero network / zero Groq quota)
+cd backend
+python -m evals.run_eval --gold evals/gold/consultations.jsonl --provider fake --out evals/last_run.json
+```
+
+---
+
+## API Endpoints
+
+| Method | Path | Auth & Limits | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/login` | Public (`5/min`/user, `20/min`/IP, 5-fail lockout) | Authenticate and receive 60-min JWT + refresh token |
+| `POST` | `/api/v1/auth/signup` | Invite code (`SIGNUP_INVITE_CODE`) required in prod | Register clinician account |
+| `POST` | `/api/v1/auth/refresh` | Public refresh token | Rotate refresh token and issue fresh JWT pair |
+| `POST` | `/api/v1/auth/logout` | Public refresh token | Revoke refresh token and audit-log logout |
+| `POST` | `/api/v1/auth/change-password` | Bearer JWT (allowed with `must_change_password`) | Update password and revoke prior refresh tokens |
+| `GET` | `/api/v1/auth/me` | Bearer JWT (allowed with `must_change_password`) | Return current user profile & `org_id` |
+| `POST` | `/api/v1/consultation/start` | Bearer JWT | Initialize a synthetic consultation session ID |
+| `POST` | `/api/v1/consultation/finalize` | Bearer JWT (`10/hr`/user, daily LLM quota check) | Enqueue idempotent (`Idempotency-Key`) job -> `202 Accepted` |
+| `GET` | `/api/v1/consultation/` | Bearer JWT (`limit<=100`, `cursor`, `X-Next-Cursor`) | Paginated org-scoped consultation list |
+| `GET` | `/api/v1/consultation/{session_id}` | Bearer JWT (org-scoped) | Poll job status, normalized notes/codes/flags/intents |
+| `GET` | `/api/v1/consultation/{session_id}/fhir` | Bearer JWT (org-scoped) | Fetch generated FHIR R4 bundle |
+| `GET` | `/api/v1/consultation/stats/dashboard` | Bearer JWT (org-scoped) | Org-scoped counts & dashboard aggregates |
+| `GET` | `/api/v1/patients/` | Bearer JWT (org-scoped) | List/search patients |
+| `POST` | `/api/v1/patients/` | Bearer JWT (org-scoped) | Create patient record |
+| `GET` | `/api/v1/patients/{patient_id}` | Bearer JWT (org-scoped) | Fetch patient details |
+| `GET` | `/api/v1/patients/{patient_id}/history` | Bearer JWT (org-scoped) | Fetch consultation history for a patient |
+| `POST` | `/api/v1/fhir/transmit/{session_id}` | Bearer JWT (org-scoped) | Record synthetic FHIR bundle transmission + audit event |
+| `GET` | `/api/v1/transcribe/token` | Bearer JWT (`10/hr`/user, audio quota check) | Issue short-lived Deepgram client token (`503` on failure) |
+| `POST` | `/api/v1/transcribe/upload-audio/{session_id}` | Bearer JWT (`audio/wav` or `audio/webm`, `25 MB` max) | Upload session audio to Supabase Storage |
+| `WS` | `/ws/v1/audio/{session_id}?token=...` | JWT pre-`accept()` (`4401`), max `3` concurrent (`4429`) | Stream 16 kHz PCM audio (`25 MB` cap, `60` min/day Deepgram cap) |
+| `GET` | `/api/v1/health` (`/api/health`) | Public | Dependency-free liveness probe |
+| `GET` | `/api/v1/ready` | Public (`30s` cache) | Checks Postgres, Groq key, and Deepgram reachability |
+| `GET` | `/api/v1/metrics` | Admin JWT (`require_role("admin")`) | In-process counters and stage duration stats |
+| `GET` | `/api/v1/admin/quota` | Admin JWT (`require_role("admin")`) | Today's UTC LLM call & Deepgram audio usage |
+| `POST` | `/internal/tick` | `X-Internal-Secret` (`6/min` cap) | Keepalive DB check + single pending job tick |
+| `GET` / `DELETE` | `/api/v1/database/tables*` | Admin JWT (non-production only; `404` in prod) | Development database browser endpoints |
+
+---
+
+## Key Environment Variables
+
+See [`.env.example`](.env.example) for the complete annotated template and [`docs/SETUP-MANUAL.md`](docs/SETUP-MANUAL.md) for console setup instructions.
+
+| Variable | Purpose | Default / Example |
+| --- | --- | --- |
+| `APP_ENV` | Runtime mode (`development`, `test`, `production`) | `development` (`production` enforces strict secret/CORS guards & hides `/docs` + `/database`) |
+| `GROQ_API_KEY`, `LLM_MODEL_*` | Groq auth + per-agent model overrides | `openai/gpt-oss-120b` (Scribe), `openai/gpt-oss-20b` (Auditor/Billing/Refiner) |
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Storage & server-only RLS-bypass key | Required (`anon` keys rejected at startup) |
+| `DATABASE_URL`, `DIRECT_URL` | Postgres runtime pooler (`6543`) & Alembic (`5432`) | Local Docker Postgres in dev; Supabase URIs in prod |
+| `DEEPGRAM_API_KEY` | Deepgram Cloud STT key | Optional (Whisper fallback when unset) |
+| `JWT_SECRET_KEY`, `ADMIN_PASSWORD`, `SIGNUP_INVITE_CODE` | Auth signing, bootstrap admin, prod invite gate | Required; placeholder defaults fail production startup |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Distributed sliding-window rate limits & daily quotas | Optional (in-memory fallback when unset/unreachable) |
+| `LLM_CALLS_PER_DAY`, `AUDIO_MINUTES_PER_DAY` | Org daily quota caps ("money guard") | `90` calls/day, `60` min/day |
+| `INTERNAL_TICK_SECRET`, `SENTRY_DSN` | Scheduled `/internal/tick` secret & optional Sentry | Disabled when unset |
+| `CORS_ORIGINS`, `NEXT_PUBLIC_API_BASE_URL` | Allowed browser origins & frontend backend URL | `https://agent-cura.vercel.app` in prod |
+
+---
+
+## Documentation Index
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Component diagram, sync vs queued paths, state map, and worker limits
+- [`docs/FREE_TIERS.md`](docs/FREE_TIERS.md) — Verified free-tier vendor limits and dates
+- [`docs/QUOTA_MODEL.md`](docs/QUOTA_MODEL.md) — Per-consult usage, `30 consults/day` ceiling arithmetic, and bottlenecks
+- [`docs/SECURITY.md`](docs/SECURITY.md) — Threat model, controls implemented, and deferred items
+- [`docs/RUNBOOK.md`](docs/RUNBOOK.md) — Outage playbooks, secret rotation, and manual Postgres backup/restore
+- [`docs/EVALS.md`](docs/EVALS.md) — Synthetic evaluation metrics, limits, and regression harness
+- [`docs/SETUP-MANUAL.md`](docs/SETUP-MANUAL.md) — Manual vendor console steps (Upstash, Render, Supabase, Sentry, GitHub)
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) — "Needs money" items and upcoming engineering backlog
+- [`docs/ADR/`](docs/ADR/) — Architecture Decision Records (`0001`–`0005`)
+
+## License
+
+For educational, research, and portfolio evaluation purposes only.
