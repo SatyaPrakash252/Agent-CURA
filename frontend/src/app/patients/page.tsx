@@ -2,9 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import PatientList from '../../components/patients/PatientList';
-import Modal from '../../components/ui/Modal';
+import Dialog from '../../components/ui/Dialog';
 import Button from '../../components/ui/Button';
-import Badge from '../../components/ui/Badge';
+import StatusChip from '../../components/ui/StatusChip';
 import { API_V1 } from '../../lib/constants';
 import { authFetch } from '../../lib/authClient';
 import type { PatientResponse, ConsultationResult } from '../../types';
@@ -60,7 +60,7 @@ export default function PatientsPage() {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <p className="text-[14.5px] font-medium text-white">History: {selectedPatient.name || selectedPatient.patient_id}</p>
-              <Badge variant="info" label={selectedPatient.patient_id} size="sm" />
+              <StatusChip variant="neutral" label={selectedPatient.patient_id} />
             </div>
             <button onClick={() => setSelectedPatient(null)} className="text-[#52525b] hover:text-white transition-colors">
               <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
@@ -76,7 +76,7 @@ export default function PatientsPage() {
                 <div key={i} className="p-3 rounded-md bg-[var(--bg-base)] border border-[var(--border)] space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11.5px] text-[#52525b] font-mono">{(c.created_at || '—').slice(0, 16).replace('T', ' ')}</span>
-                    <Badge variant={c.confidence_score >= 80 ? 'success' : 'warning'} label={`${c.confidence_score || 0}%`} size="sm" />
+                    <StatusChip variant={c.confidence_score >= 80 ? 'ok' : 'review'} label={`${c.confidence_score || 0}%`} />
                   </div>
                   <p className="text-[13.5px] text-[#a1a1aa]"><span className="text-white font-medium">Assessment:</span> {c.soap_assessment || c.soap?.assessment || '—'}</p>
                   <p className="text-[13.5px] text-[#a1a1aa]"><span className="text-white font-medium">Plan:</span> {c.soap_plan || c.soap?.plan || '—'}</p>
@@ -87,7 +87,7 @@ export default function PatientsPage() {
         </div>
       )}
 
-      <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="Add patient" size="md"
+      <Dialog isOpen={showModal} onClose={() => setShowModal(false)} title="Add patient" size="md"
         footer={<><Button variant="ghost" onClick={() => setShowModal(false)}>Cancel</Button><Button variant="primary" onClick={handleAdd} disabled={!form.patient_id}>Create</Button></>}
       >
         <div className="space-y-3">
@@ -108,7 +108,7 @@ export default function PatientsPage() {
             </div>
           ))}
         </div>
-      </Modal>
+      </Dialog>
     </div>
   );
 }

@@ -10,3 +10,5 @@ Every third-party package, font, and static asset used in `frontend/` must be fr
 | Instrument Sans | UI typography (`next/font/google`, latin) | SIL OFL 1.1 | `$0` | https://github.com/google/fonts/blob/main/ofl/instrumentsans/OFL.txt |
 | Source Serif 4 | Record prose typography (`next/font/google`, latin) | SIL OFL 1.1 | `$0` | https://github.com/adobe-fonts/source-serif |
 | IBM Plex Mono | Measurement/numeric mono (`next/font/google`, latin) | SIL OFL 1.1 | `$0` | https://github.com/IBM/plex |
+| `@playwright/test` | Headless Chromium UI & keyboard test runner (devDependency) | Apache-2.0 | `$0` | https://github.com/microsoft/playwright |
+| `@axe-core/playwright` | Automated WCAG 2.2 AA accessibility checker (devDependency) | MPL-2.0 | `$0` | https://github.com/dequelabs/axe-core-npm |

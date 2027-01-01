@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Badge from '../ui/Badge';
+import StatusChip from '../ui/StatusChip';
 import { API_V1 } from '../../lib/constants';
 import type { HealthResponse } from '../../types';
 
@@ -31,9 +31,9 @@ export default function StatusBar() {
       <span className="label">System</span>
       {!isLive && <span className="text-[8px] text-[#6366f1] font-mono px-1 py-px rounded bg-[#6366f1]/10">demo</span>}
       <div className="flex items-center gap-3">
-        <Badge variant={whisper ? 'success' : 'danger'} label="Whisper" size="sm" pulse={!!whisper} />
-        <Badge variant={groq ? 'success' : 'danger'} label="Groq" size="sm" pulse={!!groq} />
-        <Badge variant={supabase ? 'success' : 'danger'} label="Supabase" size="sm" pulse={!!supabase} />
+        <StatusChip variant={whisper ? 'ok' : 'review'} label="Whisper" livePulse={!!whisper} />
+        <StatusChip variant={groq ? 'ok' : 'review'} label="Groq" livePulse={!!groq} />
+        <StatusChip variant={supabase ? 'ok' : 'review'} label="Supabase" livePulse={!!supabase} />
       </div>
       {health && <span className="ml-auto text-[10px] text-[#52525b]">v{health.version}</span>}
     </div>

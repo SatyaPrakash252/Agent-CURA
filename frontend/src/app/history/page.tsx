@@ -1,8 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Badge from '../../components/ui/Badge';
-import Loader from '../../components/ui/Loader';
+import StatusChip from '../../components/ui/StatusChip';
 import { API_V1 } from '../../lib/constants';
 import { authFetch } from '../../lib/authClient';
 
@@ -105,7 +104,7 @@ export default function HistoryPage() {
 
       {/* Results */}
       {loading ? (
-        <div className="py-12"><Loader text="Loading history…" /></div>
+        <p role="status" className="py-12 text-center font-mono text-meta text-ink-55">Loading history…</p>
       ) : !search && records.length === 0 ? (
         <div className="py-16 text-center">
           <svg className="w-8 h-8 text-[#3f3f46] mx-auto mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
@@ -134,11 +133,11 @@ export default function HistoryPage() {
                   className="w-full text-left px-4 py-3 flex items-center justify-between hover:bg-[var(--bg-hover)]/30 transition-colors">
                   <div className="flex items-center gap-3">
                     <span className="text-[11.5px] text-[#52525b] font-mono">{r.created_at?.slice(0, 16)?.replace('T', ' ') || '—'}</span>
-                    <Badge variant="info" label={r.patient_id} size="sm" />
+                    <StatusChip variant="neutral" label={r.patient_id} />
                     <span className="text-[13.5px] text-[#a1a1aa] font-medium truncate max-w-[400px]">{r.soap_assessment || 'No assessment'}</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    {r.confidence_score > 0 && <Badge variant={r.confidence_score >= 80 ? 'success' : 'warning'} label={`${r.confidence_score}%`} size="sm" />}
+                    {r.confidence_score > 0 && <StatusChip variant={r.confidence_score >= 80 ? 'ok' : 'review'} label={`${r.confidence_score}%`} />}
                     {r.billing_codes?.length > 0 && <span className="text-[10.5px] text-[#52525b] font-mono">{r.billing_codes.length} codes</span>}
                     <svg className={`w-3.5 h-3.5 text-[#52525b] transition-transform duration-200 ${exp ? 'rotate-180' : ''}`}
                        fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

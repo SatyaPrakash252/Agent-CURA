@@ -1,10 +1,9 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import Badge from '../../components/ui/Badge';
-import Loader from '../../components/ui/Loader';
+import StatusChip from '../../components/ui/StatusChip';
 import Button from '../../components/ui/Button';
-import Modal from '../../components/ui/Modal';
+import Dialog from '../../components/ui/Dialog';
 import { ToastContainer } from '../../components/ui/Toast';
 import { useToast } from '../../hooks/useToast';
 import { useAuth } from '../../hooks/useAuth'; // updated ref
@@ -163,7 +162,7 @@ export default function DatabaseExplorerPage() {
         <div className="lg:col-span-3 space-y-2">
           <p className="text-[11px] text-[var(--text-muted)] font-bold uppercase tracking-wider px-2">Data Tables</p>
           {tablesLoading ? (
-            <div className="p-4"><Loader text="Loading metadata…" /></div>
+            <p role="status" className="p-4 font-mono text-meta text-ink-55">Loading metadata…</p>
           ) : (
             <div className="flex flex-col gap-1">
               {tables.map((t) => {
@@ -179,7 +178,7 @@ export default function DatabaseExplorerPage() {
                     }`}
                   >
                     <span className="text-[13.5px] capitalize">{t.name.replace('_', ' ')}</span>
-                    <Badge variant={active ? 'info' : 'neutral'} label={String(t.rows)} size="sm" />
+                    <StatusChip variant={active ? 'neutral' : 'neutral'} label={String(t.rows)} />
                   </button>
                 );
               })}
@@ -209,8 +208,8 @@ export default function DatabaseExplorerPage() {
           {/* Table Container */}
           <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] overflow-hidden shadow-sm">
             {loading ? (
-              <div className="py-20 text-center">
-                <Loader variant="ring" text={`Querying ${activeTable.replace('_', ' ')}...`} />
+              <div className="py-16 text-center">
+                <p role="status" className="font-mono text-meta text-ink-55">{`Querying ${activeTable.replace('_', ' ')}...`}</p>
               </div>
             ) : filteredRows.length === 0 ? (
               <div className="py-16 text-center text-[var(--text-muted)] space-y-1">
@@ -304,7 +303,7 @@ export default function DatabaseExplorerPage() {
                                 </td>
                                 <td className="py-3.5 px-4 text-center">
                                   {r.confidence_score != null ? (
-                                    <Badge variant={r.confidence_score >= 80 ? 'success' : 'warning'} label={`${r.confidence_score}%`} size="sm" />
+                                    <StatusChip variant={r.confidence_score >= 80 ? 'ok' : 'review'} label={`${r.confidence_score}%`} />
                                   ) : '—'}
                                 </td>
                                 <td className="py-3.5 px-4 text-[var(--text-muted)] font-mono text-[11px]">
@@ -333,7 +332,7 @@ export default function DatabaseExplorerPage() {
                                 <td className="py-3.5 px-4 font-mono font-semibold text-white">{r.username}</td>
                                 <td className="py-3.5 px-4 font-medium text-white">{r.full_name || '—'}</td>
                                 <td className="py-3.5 px-4">
-                                  <Badge variant={r.role === 'admin' ? 'danger' : 'info'} label={r.role || 'doctor'} size="sm" />
+                                  <StatusChip variant={r.role === 'admin' ? 'review' : 'neutral'} label={r.role || 'doctor'} />
                                 </td>
                                 <td className="py-3.5 px-4 text-[var(--text-secondary)]">{r.expertise || '—'}</td>
                               </>
@@ -361,7 +360,7 @@ export default function DatabaseExplorerPage() {
                                 <td className="py-3.5 px-4 font-mono text-[11px] truncate max-w-[120px]" title={r.session_id}>{r.session_id}</td>
                                 <td className="py-3.5 px-4 font-mono font-semibold text-white">{r.patient_id}</td>
                                 <td className="py-3.5 px-4 text-center">
-                                  <Badge variant={r.status === 'transmitted' ? 'success' : 'warning'} label={r.status || 'pending'} size="sm" />
+                                  <StatusChip variant={r.status === 'transmitted' ? 'ok' : 'review'} label={r.status || 'pending'} />
                                 </td>
                                 <td className="py-3.5 px-4 text-[var(--text-muted)] font-mono text-[11px]">
                                   {r.transmitted_at?.slice(0, 16).replace('T', ' ') || '—'}
@@ -425,8 +424,8 @@ export default function DatabaseExplorerPage() {
         </div>
       </div>
 
-      {/* JSON Viewer Modal */}
-      <Modal
+      {/* JSON Viewer Dialog */}
+      <Dialog
         isOpen={jsonViewerData !== null}
         onClose={() => setJsonViewerData(null)}
         title={jsonViewerData?.title || 'Data Inspector'}
@@ -442,10 +441,10 @@ export default function DatabaseExplorerPage() {
             </div>
           </div>
         )}
-      </Modal>
+      </Dialog>
 
-      {/* Eviction Confirmation Modal */}
-      <Modal
+      {/* Eviction Confirmation Dialog */}
+      <Dialog
         isOpen={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
         title="Confirm Eviction"
@@ -471,7 +470,7 @@ export default function DatabaseExplorerPage() {
             </p>
           </div>
         )}
-      </Modal>
+      </Dialog>
     </div>
   );
 }

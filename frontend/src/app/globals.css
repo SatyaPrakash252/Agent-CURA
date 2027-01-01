@@ -69,10 +69,7 @@
     font-feature-settings: "tnum" 1;
   }
 
-  .meta--unit,
-  table thead th {
-    text-transform: uppercase;
-  }
+  .meta--unit, table thead th { text-transform: uppercase; }
 
   ::selection {
     background-color: var(--ink);
@@ -125,4 +122,33 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+@keyframes curaDialogEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes curaLivePulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.cura-dialog-panel {
+  animation: curaDialogEnter var(--dur-panel) var(--ease-ui) both;
+}
+
+.cura-live-dot {
+  animation: curaLivePulse 1.2s var(--ease-ui) infinite;
 }

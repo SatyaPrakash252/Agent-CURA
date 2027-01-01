@@ -9,7 +9,6 @@ import BillingCodes from '../../components/clinical/BillingCodes';
 import FHIRActions from '../../components/clinical/FHIRActions';
 import SafetyAlerts from '../../components/clinical/SafetyAlerts';
 import Button from '../../components/ui/Button';
-import Loader from '../../components/ui/Loader';
 import { ToastContainer } from '../../components/ui/Toast';
 import { API_BASE_URL, API_V1 } from '../../lib/constants';
 import { authFetch } from '../../lib/authClient';
@@ -677,7 +676,9 @@ export default function ConsultationPage() {
         <div className="space-y-4 max-w-4xl mx-auto pb-8">
           {isProcessing && (
             <div className="surface p-8 text-center">
-              <Loader variant="ring" text="AI agents processing consultation…" />
+              <p role="status" aria-live="polite" className="font-mono text-meta text-ink-55">
+                Processing consultation pipeline…
+              </p>
               <div className="flex justify-center gap-5 mt-4">
                 {['Scribe', 'Auditor', 'Billing'].map((stage) => (
                   <span key={stage} className={`text-[12px] font-medium transition-colors duration-300 ${

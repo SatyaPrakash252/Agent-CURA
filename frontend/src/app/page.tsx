@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import Badge from '../components/ui/Badge';
+import StatusChip from '../components/ui/StatusChip';
 import { API_V1 } from '../lib/constants';
 import { authFetch } from '../lib/authClient';
 import { useAuth } from '../hooks/useAuth'; // updated ref
@@ -235,7 +235,7 @@ export default function DashboardPage() {
                 <span className="col-span-2 text-[13.5px] text-[var(--text-primary)] font-semibold">{r.patient_id}</span>
                 <span className="col-span-6 text-[13.5px] text-[var(--text-secondary)] truncate">{r.soap_assessment || 'No assessment'}</span>
                 <span className="col-span-2 flex justify-end">
-                  <Badge variant={(r.confidence_score || 0) >= 80 ? 'success' : 'warning'} label={`${r.confidence_score || 0}%`} size="sm" />
+                  <StatusChip variant={r.confidence_score >= 80 ? 'ok' : 'review'} label={`${r.confidence_score || 0}%`} />
                 </span>
               </div>
             ))

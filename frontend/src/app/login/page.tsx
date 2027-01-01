@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import MedicalAgentLogo from '../../components/ui/MedicalAgentLogo';
+import Wordmark from '../../components/ui/Wordmark';
 
 export default function LoginPage() {
   const { login, signup, changePassword, mustChangePassword, logout } = useAuth();
@@ -95,7 +95,7 @@ export default function LoginPage() {
       <div className="min-h-screen flex items-center justify-center bg-[#09090b] px-4 py-12">
         <div className="w-full max-w-md">
           <div className="text-center mb-8 animate-in">
-            <MedicalAgentLogo className="w-16 h-16 mx-auto mb-4" />
+            <Wordmark className="text-h1 mb-4" />
             <h1 className="text-2xl font-bold text-white tracking-tight">Password Update Required</h1>
             <p className="text-[13px] text-[#52525b] mt-1.5">Replace your initial password before accessing clinical data.</p>
           </div>
@@ -160,7 +160,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-[#09090b] px-4 py-12">
       <div className="w-full max-w-md">
         <div className="text-center mb-8 animate-in">
-          <MedicalAgentLogo className="w-16 h-16 mx-auto mb-4" />
+          <Wordmark className="text-h1 mb-4" />
           <h1 className="text-2xl font-bold text-white tracking-tight">Project Cura</h1>
           <p className="text-[13px] text-[#52525b] mt-1.5">Agentic Clinical Documentation OS</p>
         </div>

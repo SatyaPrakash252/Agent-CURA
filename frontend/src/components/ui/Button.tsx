@@ -1,29 +1,50 @@
 'use client';
-import React from 'react';
 
-interface ButtonProps {
-  children: React.ReactNode;
+import React, { forwardRef } from 'react';
+
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
   size?: 'sm' | 'md' | 'lg';
-  onClick?: () => void;
-  disabled?: boolean;
-  type?: 'button' | 'submit';
-  className?: string;
 }
 
-const sizes = { sm: 'h-7 px-3 text-[12px]', md: 'h-8 px-4 text-[13px]', lg: 'h-9 px-5 text-[13px]' };
-
-const variants = {
-  primary: 'bg-[#6366f1] text-white font-medium hover:bg-[#5558e6] active:bg-[#4f46e5] disabled:opacity-30',
-  secondary: 'bg-white/[0.05] text-[#a1a1aa] border border-white/[0.08] hover:bg-white/[0.08] hover:text-white disabled:opacity-30',
-  danger: 'bg-[#f87171]/10 text-[#f87171] border border-[#f87171]/20 hover:bg-[#f87171]/20 disabled:opacity-30',
-  ghost: 'text-[#71717a] hover:text-white hover:bg-white/[0.04] disabled:opacity-30',
+const SIZE_CLASSES: Record<NonNullable<ButtonProps['size']>, string> = {
+  sm: 'min-h-[36px] min-w-[44px] px-3 py-1 text-meta',
+  md: 'min-h-[44px] min-w-[44px] px-4 py-2 text-meta',
+  lg: 'min-h-[44px] min-w-[44px] px-6 py-3 text-body',
 };
 
-export default function Button({ children, variant = 'primary', size = 'md', onClick, disabled, type = 'button', className = '' }: ButtonProps) {
+const VARIANT_CLASSES: Record<NonNullable<ButtonProps['variant']>, string> = {
+  primary:
+    'bg-ink text-paper border border-ink hover:bg-ink-70 hover:border-ink-70 disabled:opacity-40',
+  secondary:
+    'bg-surface text-ink border border-ink hover:bg-paper disabled:opacity-40',
+  danger:
+    'bg-surface text-accent border border-accent hover:bg-accent hover:text-surface disabled:opacity-40',
+  ghost:
+    'bg-transparent text-ink border border-transparent hover:border-rule hover:bg-surface disabled:opacity-40',
+};
+
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  {
+    children,
+    variant = 'primary',
+    size = 'md',
+    type = 'button',
+    className = '',
+    ...rest
+  },
+  ref
+) {
   return (
-    <button type={type} onClick={onClick} disabled={disabled}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-md transition-colors duration-150 font-medium disabled:cursor-not-allowed ${sizes[size]} ${variants[variant]} ${className}`}
-    >{children}</button>
+    <button
+      ref={ref}
+      type={type}
+      className={`inline-flex items-center justify-center gap-2 rounded-none font-sans font-medium transition-[transform,background-color,border-color,color] duration-state ease-ui active:translate-y-px disabled:cursor-not-allowed disabled:active:translate-y-0 ${SIZE_CLASSES[size]} ${VARIANT_CLASSES[variant]} ${className}`.trim()}
+      {...rest}
+    >
+      {children}
+    </button>
   );
-}
+});
+
+export default Button;
