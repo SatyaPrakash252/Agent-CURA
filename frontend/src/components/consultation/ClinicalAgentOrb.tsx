@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
-import MedicalAgentLogo from '../ui/MedicalAgentLogo';
+import Wordmark from '../ui/Wordmark';
 
 interface ClinicalAgentOrbProps {
   data: number[];
@@ -157,7 +157,7 @@ export default function ClinicalAgentOrb({ data, active, elapsed, language }: Cl
         
         {/* Glowing custom medical agent logo perfectly in center of visualizer orb */}
         <div className="z-10 flex items-center justify-center">
-          <MedicalAgentLogo className="w-14 h-14" />
+          <Wordmark className="text-h2" />
         </div>
       </div>
 

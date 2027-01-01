@@ -6,10 +6,10 @@ import { usePathname } from 'next/navigation';
 import { API_V1 } from '../../lib/constants';
 import { useAuth } from '../../hooks/useAuth'; // updated ref
 import type { HealthResponse } from '../../types';
-import MedicalAgentLogo from '../ui/MedicalAgentLogo';
+import Wordmark from '../ui/Wordmark';
 
 const nav = [
-  { href: '/', label: 'Dashboard', shortcut: '1', icon: <path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zm0 11h7v7h-7v-7zM3 14h7v7H3v-7z" /> },
+  { href: '/dashboard', label: 'Dashboard', shortcut: '1', icon: <path d="M3 3h7v7H3V3zm11 0h7v7h-7V3zm0 11h7v7h-7v-7zM3 14h7v7H3v-7z" /> },
   { href: '/consultation', label: 'Consultation', shortcut: '2', icon: <path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3zM19 10v2a7 7 0 01-14 0v-2M12 19v4m-4 0h8" /> },
   { href: '/patients', label: 'Patients', shortcut: '3', icon: <path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 7a4 4 0 100 8 4 4 0 000-8zm14 14v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" /> },
   { href: '/history', label: 'History', shortcut: '4', icon: <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /> },
@@ -78,7 +78,7 @@ export default function Sidebar() {
 
       <aside className={`fixed top-0 left-0 z-40 h-screen w-56 border-r border-[var(--border)] bg-[var(--bg-surface)] flex flex-col transition-transform lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'} transition-colors duration-200`}>
         <div className="px-5 py-5 flex items-center gap-2.5">
-          <MedicalAgentLogo className="w-8 h-8 flex-shrink-0" />
+          <Wordmark className="text-h3" />
           <div>
             <p className="text-[14.5px] font-bold text-[var(--text-primary)] tracking-tight">Project Cura</p>
             <p className="text-[11px] text-[var(--text-muted)] leading-none mt-0.5">Clinical AI</p>

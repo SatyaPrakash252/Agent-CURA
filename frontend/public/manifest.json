@@ -1,22 +1,17 @@
 {
-  "name": "Project Cura",
-  "short_name": "Cura",
-  "description": "AI-powered clinical documentation platform — Voice capture, SOAP notes, billing codes, FHIR output.",
-  "start_url": "/",
+  "name": "CURA",
+  "short_name": "CURA",
+  "description": "Clinical documentation prototype converting consultation audio into SOAP notes, ICD-10-CM candidates, and FHIR R4 bundles.",
+  "start_url": "/consultation",
   "display": "standalone",
-  "background_color": "#09090b",
-  "theme_color": "#6366f1",
+  "background_color": "#F4F3EF",
+  "theme_color": "#131614",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
     }
   ]
 }

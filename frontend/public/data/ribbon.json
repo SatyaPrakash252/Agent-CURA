@@ -1,0 +1,1686 @@
+{
+  "meta": {
+    "session_id": "phase0-synthetic-sore-throat-01",
+    "duration_seconds": 89.31,
+    "word_count": 256,
+    "source": "backend/tests/fixtures/transcript_sore_throat.txt + finalize_response.json",
+    "p50_ms": 2704,
+    "p95_ms": 4562
+  },
+  "words": [
+    {
+      "w": "Good",
+      "start": 0,
+      "end": 0.252,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "morning.",
+      "start": 0.287,
+      "end": 0.623,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "What",
+      "start": 0.956,
+      "end": 1.208,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "brings",
+      "start": 1.243,
+      "end": 1.551,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "you",
+      "start": 1.586,
+      "end": 1.81,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "into",
+      "start": 1.845,
+      "end": 2.097,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "the",
+      "start": 2.132,
+      "end": 2.356,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "clinic",
+      "start": 2.391,
+      "end": 2.7,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "today?",
+      "start": 2.735,
+      "end": 3.015,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "Hi",
+      "start": 3.706,
+      "end": 3.902,
+      "speaker": "Patient"
+    },
+    {
+      "w": "doctor.",
+      "start": 3.937,
+      "end": 4.245,
+      "speaker": "Patient"
+    },
+    {
+      "w": "I",
+      "start": 4.578,
+      "end": 4.746,
+      "speaker": "Patient"
+    },
+    {
+      "w": "have",
+      "start": 4.781,
+      "end": 5.033,
+      "speaker": "Patient"
+    },
+    {
+      "w": "had",
+      "start": 5.068,
+      "end": 5.292,
+      "speaker": "Patient"
+    },
+    {
+      "w": "a",
+      "start": 5.327,
+      "end": 5.495,
+      "speaker": "Patient"
+    },
+    {
+      "w": "really",
+      "start": 5.53,
+      "end": 5.839,
+      "speaker": "Patient"
+    },
+    {
+      "w": "sore",
+      "start": 5.874,
+      "end": 6.126,
+      "speaker": "Patient"
+    },
+    {
+      "w": "throat",
+      "start": 6.161,
+      "end": 6.469,
+      "speaker": "Patient"
+    },
+    {
+      "w": "for",
+      "start": 6.504,
+      "end": 6.728,
+      "speaker": "Patient"
+    },
+    {
+      "w": "the",
+      "start": 6.763,
+      "end": 6.987,
+      "speaker": "Patient"
+    },
+    {
+      "w": "past",
+      "start": 7.022,
+      "end": 7.274,
+      "speaker": "Patient"
+    },
+    {
+      "w": "three",
+      "start": 7.309,
+      "end": 7.589,
+      "speaker": "Patient"
+    },
+    {
+      "w": "days,",
+      "start": 7.624,
+      "end": 7.876,
+      "speaker": "Patient"
+    },
+    {
+      "w": "and",
+      "start": 8.034,
+      "end": 8.258,
+      "speaker": "Patient"
+    },
+    {
+      "w": "it",
+      "start": 8.293,
+      "end": 8.489,
+      "speaker": "Patient"
+    },
+    {
+      "w": "hurts",
+      "start": 8.524,
+      "end": 8.804,
+      "speaker": "Patient"
+    },
+    {
+      "w": "when",
+      "start": 8.839,
+      "end": 9.091,
+      "speaker": "Patient"
+    },
+    {
+      "w": "I",
+      "start": 9.126,
+      "end": 9.294,
+      "speaker": "Patient"
+    },
+    {
+      "w": "swallow.",
+      "start": 9.329,
+      "end": 9.666,
+      "speaker": "Patient"
+    },
+    {
+      "w": "Have",
+      "start": 10.357,
+      "end": 10.609,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "you",
+      "start": 10.644,
+      "end": 10.868,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "had",
+      "start": 10.903,
+      "end": 11.127,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "a",
+      "start": 11.162,
+      "end": 11.331,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "fever,",
+      "start": 11.366,
+      "end": 11.646,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "cough,",
+      "start": 11.803,
+      "end": 12.083,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "runny",
+      "start": 12.241,
+      "end": 12.521,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "nose,",
+      "start": 12.556,
+      "end": 12.808,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "or",
+      "start": 12.966,
+      "end": 13.162,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "any",
+      "start": 13.197,
+      "end": 13.421,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "skin",
+      "start": 13.456,
+      "end": 13.708,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "rash?",
+      "start": 13.743,
+      "end": 13.995,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "I",
+      "start": 14.687,
+      "end": 14.855,
+      "speaker": "Patient"
+    },
+    {
+      "w": "had",
+      "start": 14.89,
+      "end": 15.114,
+      "speaker": "Patient"
+    },
+    {
+      "w": "a",
+      "start": 15.149,
+      "end": 15.317,
+      "speaker": "Patient"
+    },
+    {
+      "w": "mild",
+      "start": 15.352,
+      "end": 15.604,
+      "speaker": "Patient"
+    },
+    {
+      "w": "fever",
+      "start": 15.639,
+      "end": 15.919,
+      "speaker": "Patient"
+    },
+    {
+      "w": "around",
+      "start": 15.954,
+      "end": 16.262,
+      "speaker": "Patient"
+    },
+    {
+      "w": "100.4",
+      "start": 16.297,
+      "end": 16.549,
+      "speaker": "Patient"
+    },
+    {
+      "w": "degrees",
+      "start": 16.584,
+      "end": 16.921,
+      "speaker": "Patient"
+    },
+    {
+      "w": "Fahrenheit",
+      "start": 16.956,
+      "end": 17.376,
+      "speaker": "Patient"
+    },
+    {
+      "w": "last",
+      "start": 17.411,
+      "end": 17.663,
+      "speaker": "Patient"
+    },
+    {
+      "w": "night,",
+      "start": 17.698,
+      "end": 17.978,
+      "speaker": "Patient"
+    },
+    {
+      "w": "and",
+      "start": 18.136,
+      "end": 18.36,
+      "speaker": "Patient"
+    },
+    {
+      "w": "I",
+      "start": 18.395,
+      "end": 18.563,
+      "speaker": "Patient"
+    },
+    {
+      "w": "feel",
+      "start": 18.598,
+      "end": 18.85,
+      "speaker": "Patient"
+    },
+    {
+      "w": "a",
+      "start": 18.885,
+      "end": 19.053,
+      "speaker": "Patient"
+    },
+    {
+      "w": "bit",
+      "start": 19.088,
+      "end": 19.312,
+      "speaker": "Patient"
+    },
+    {
+      "w": "tired,",
+      "start": 19.347,
+      "end": 19.627,
+      "speaker": "Patient"
+    },
+    {
+      "w": "but",
+      "start": 19.785,
+      "end": 20.009,
+      "speaker": "Patient"
+    },
+    {
+      "w": "I",
+      "start": 20.044,
+      "end": 20.212,
+      "speaker": "Patient"
+    },
+    {
+      "w": "do",
+      "start": 20.247,
+      "end": 20.443,
+      "speaker": "Patient"
+    },
+    {
+      "w": "not",
+      "start": 20.478,
+      "end": 20.702,
+      "speaker": "Patient"
+    },
+    {
+      "w": "have",
+      "start": 20.737,
+      "end": 20.989,
+      "speaker": "Patient"
+    },
+    {
+      "w": "a",
+      "start": 21.024,
+      "end": 21.192,
+      "speaker": "Patient"
+    },
+    {
+      "w": "cough",
+      "start": 21.227,
+      "end": 21.507,
+      "speaker": "Patient"
+    },
+    {
+      "w": "or",
+      "start": 21.542,
+      "end": 21.738,
+      "speaker": "Patient"
+    },
+    {
+      "w": "any",
+      "start": 21.773,
+      "end": 21.998,
+      "speaker": "Patient"
+    },
+    {
+      "w": "rash.",
+      "start": 22.033,
+      "end": 22.285,
+      "speaker": "Patient"
+    },
+    {
+      "w": "Okay.",
+      "start": 22.976,
+      "end": 23.228,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "Any",
+      "start": 23.561,
+      "end": 23.785,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "difficulty",
+      "start": 23.82,
+      "end": 24.24,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "breathing,",
+      "start": 24.275,
+      "end": 24.667,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "chest",
+      "start": 24.825,
+      "end": 25.105,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "pain,",
+      "start": 25.14,
+      "end": 25.392,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "or",
+      "start": 25.55,
+      "end": 25.746,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "known",
+      "start": 25.781,
+      "end": 26.061,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "drug",
+      "start": 26.096,
+      "end": 26.348,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "allergies?",
+      "start": 26.383,
+      "end": 26.775,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "No",
+      "start": 27.467,
+      "end": 27.663,
+      "speaker": "Patient"
+    },
+    {
+      "w": "trouble",
+      "start": 27.698,
+      "end": 28.034,
+      "speaker": "Patient"
+    },
+    {
+      "w": "breathing,",
+      "start": 28.069,
+      "end": 28.461,
+      "speaker": "Patient"
+    },
+    {
+      "w": "no",
+      "start": 28.619,
+      "end": 28.815,
+      "speaker": "Patient"
+    },
+    {
+      "w": "chest",
+      "start": 28.85,
+      "end": 29.13,
+      "speaker": "Patient"
+    },
+    {
+      "w": "pain,",
+      "start": 29.165,
+      "end": 29.417,
+      "speaker": "Patient"
+    },
+    {
+      "w": "and",
+      "start": 29.575,
+      "end": 29.799,
+      "speaker": "Patient"
+    },
+    {
+      "w": "no",
+      "start": 29.834,
+      "end": 30.03,
+      "speaker": "Patient"
+    },
+    {
+      "w": "medication",
+      "start": 30.065,
+      "end": 30.485,
+      "speaker": "Patient"
+    },
+    {
+      "w": "allergies",
+      "start": 30.52,
+      "end": 30.912,
+      "speaker": "Patient"
+    },
+    {
+      "w": "that",
+      "start": 30.947,
+      "end": 31.199,
+      "speaker": "Patient"
+    },
+    {
+      "w": "I",
+      "start": 31.234,
+      "end": 31.402,
+      "speaker": "Patient"
+    },
+    {
+      "w": "know",
+      "start": 31.437,
+      "end": 31.689,
+      "speaker": "Patient"
+    },
+    {
+      "w": "of.",
+      "start": 31.724,
+      "end": 31.921,
+      "speaker": "Patient"
+    },
+    {
+      "w": "Let",
+      "start": 32.612,
+      "end": 32.836,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "me",
+      "start": 32.871,
+      "end": 33.067,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "take",
+      "start": 33.102,
+      "end": 33.354,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "a",
+      "start": 33.389,
+      "end": 33.557,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "look",
+      "start": 33.592,
+      "end": 33.845,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "at",
+      "start": 33.88,
+      "end": 34.076,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "your",
+      "start": 34.111,
+      "end": 34.363,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "throat",
+      "start": 34.398,
+      "end": 34.706,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "and",
+      "start": 34.741,
+      "end": 34.965,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "check",
+      "start": 35,
+      "end": 35.28,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "your",
+      "start": 35.315,
+      "end": 35.567,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "vitals.",
+      "start": 35.602,
+      "end": 35.91,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "Your",
+      "start": 36.243,
+      "end": 36.495,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "temperature",
+      "start": 36.53,
+      "end": 36.978,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "today",
+      "start": 37.013,
+      "end": 37.293,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "is",
+      "start": 37.328,
+      "end": 37.525,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "100.2",
+      "start": 37.56,
+      "end": 37.812,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "degrees",
+      "start": 37.847,
+      "end": 38.183,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "Fahrenheit,",
+      "start": 38.218,
+      "end": 38.638,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "blood",
+      "start": 38.796,
+      "end": 39.076,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "pressure",
+      "start": 39.111,
+      "end": 39.475,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "is",
+      "start": 39.51,
+      "end": 39.706,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "118",
+      "start": 39.741,
+      "end": 39.965,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "over",
+      "start": 40,
+      "end": 40.252,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "76,",
+      "start": 40.287,
+      "end": 40.483,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "and",
+      "start": 40.641,
+      "end": 40.865,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "pulse",
+      "start": 40.9,
+      "end": 41.18,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "is",
+      "start": 41.215,
+      "end": 41.411,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "82.",
+      "start": 41.446,
+      "end": 41.642,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "On",
+      "start": 41.975,
+      "end": 42.171,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "exam,",
+      "start": 42.206,
+      "end": 42.458,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "your",
+      "start": 42.616,
+      "end": 42.868,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "throat",
+      "start": 42.903,
+      "end": 43.211,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "looks",
+      "start": 43.246,
+      "end": 43.526,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "mildly",
+      "start": 43.561,
+      "end": 43.869,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "red",
+      "start": 43.904,
+      "end": 44.128,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "without",
+      "start": 44.163,
+      "end": 44.499,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "white",
+      "start": 44.534,
+      "end": 44.814,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "exudates,",
+      "start": 44.849,
+      "end": 45.214,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "your",
+      "start": 45.371,
+      "end": 45.623,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "tonsils",
+      "start": 45.658,
+      "end": 45.994,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "are",
+      "start": 46.029,
+      "end": 46.254,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "not",
+      "start": 46.289,
+      "end": 46.513,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "enlarged,",
+      "start": 46.548,
+      "end": 46.912,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "and",
+      "start": 47.069,
+      "end": 47.293,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "there",
+      "start": 47.328,
+      "end": 47.609,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "is",
+      "start": 47.644,
+      "end": 47.84,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "no",
+      "start": 47.875,
+      "end": 48.071,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "swelling",
+      "start": 48.106,
+      "end": 48.47,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "in",
+      "start": 48.505,
+      "end": 48.701,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "your",
+      "start": 48.736,
+      "end": 48.988,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "neck",
+      "start": 49.023,
+      "end": 49.275,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "lymph",
+      "start": 49.31,
+      "end": 49.59,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "nodes.",
+      "start": 49.625,
+      "end": 49.905,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "Your",
+      "start": 50.238,
+      "end": 50.49,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "lungs",
+      "start": 50.525,
+      "end": 50.805,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "sound",
+      "start": 50.84,
+      "end": 51.12,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "clear.",
+      "start": 51.155,
+      "end": 51.436,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "Do",
+      "start": 52.127,
+      "end": 52.323,
+      "speaker": "Patient"
+    },
+    {
+      "w": "I",
+      "start": 52.358,
+      "end": 52.526,
+      "speaker": "Patient"
+    },
+    {
+      "w": "need",
+      "start": 52.561,
+      "end": 52.813,
+      "speaker": "Patient"
+    },
+    {
+      "w": "antibiotics",
+      "start": 52.848,
+      "end": 53.297,
+      "speaker": "Patient"
+    },
+    {
+      "w": "for",
+      "start": 53.332,
+      "end": 53.556,
+      "speaker": "Patient"
+    },
+    {
+      "w": "this?",
+      "start": 53.591,
+      "end": 53.843,
+      "speaker": "Patient"
+    },
+    {
+      "w": "Based",
+      "start": 54.534,
+      "end": 54.814,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "on",
+      "start": 54.849,
+      "end": 55.046,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "your",
+      "start": 55.081,
+      "end": 55.333,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "exam—sore",
+      "start": 55.368,
+      "end": 55.732,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "throat,",
+      "start": 55.767,
+      "end": 56.075,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "mild",
+      "start": 56.232,
+      "end": 56.485,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "fever,",
+      "start": 56.52,
+      "end": 56.8,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "no",
+      "start": 56.957,
+      "end": 57.153,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "exudates,",
+      "start": 57.188,
+      "end": 57.553,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "and",
+      "start": 57.71,
+      "end": 57.934,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "clear",
+      "start": 57.969,
+      "end": 58.249,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "lungs—this",
+      "start": 58.284,
+      "end": 58.676,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "looks",
+      "start": 58.711,
+      "end": 58.992,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "like",
+      "start": 59.027,
+      "end": 59.279,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "acute",
+      "start": 59.314,
+      "end": 59.594,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "viral",
+      "start": 59.629,
+      "end": 59.909,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "pharyngitis",
+      "start": 59.944,
+      "end": 60.392,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "rather",
+      "start": 60.427,
+      "end": 60.735,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "than",
+      "start": 60.77,
+      "end": 61.022,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "a",
+      "start": 61.057,
+      "end": 61.225,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "bacterial",
+      "start": 61.261,
+      "end": 61.653,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "strep",
+      "start": 61.688,
+      "end": 61.968,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "infection,",
+      "start": 62.003,
+      "end": 62.395,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "so",
+      "start": 62.553,
+      "end": 62.749,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "antibiotics",
+      "start": 62.784,
+      "end": 63.232,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "are",
+      "start": 63.267,
+      "end": 63.491,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "not",
+      "start": 63.526,
+      "end": 63.75,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "needed",
+      "start": 63.785,
+      "end": 64.093,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "right",
+      "start": 64.128,
+      "end": 64.408,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "now.",
+      "start": 64.443,
+      "end": 64.667,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "Alright,",
+      "start": 65.359,
+      "end": 65.695,
+      "speaker": "Patient"
+    },
+    {
+      "w": "what",
+      "start": 65.853,
+      "end": 66.105,
+      "speaker": "Patient"
+    },
+    {
+      "w": "should",
+      "start": 66.14,
+      "end": 66.448,
+      "speaker": "Patient"
+    },
+    {
+      "w": "I",
+      "start": 66.483,
+      "end": 66.651,
+      "speaker": "Patient"
+    },
+    {
+      "w": "take",
+      "start": 66.686,
+      "end": 66.938,
+      "speaker": "Patient"
+    },
+    {
+      "w": "for",
+      "start": 66.973,
+      "end": 67.197,
+      "speaker": "Patient"
+    },
+    {
+      "w": "the",
+      "start": 67.232,
+      "end": 67.456,
+      "speaker": "Patient"
+    },
+    {
+      "w": "pain",
+      "start": 67.491,
+      "end": 67.743,
+      "speaker": "Patient"
+    },
+    {
+      "w": "and",
+      "start": 67.778,
+      "end": 68.002,
+      "speaker": "Patient"
+    },
+    {
+      "w": "fever?",
+      "start": 68.037,
+      "end": 68.318,
+      "speaker": "Patient"
+    },
+    {
+      "w": "Take",
+      "start": 69.009,
+      "end": 69.261,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "paracetamol",
+      "start": 69.296,
+      "end": 69.744,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "500",
+      "start": 69.779,
+      "end": 70.004,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "mg",
+      "start": 70.039,
+      "end": 70.235,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "by",
+      "start": 70.27,
+      "end": 70.466,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "mouth",
+      "start": 70.501,
+      "end": 70.781,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "every",
+      "start": 70.816,
+      "end": 71.096,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "8",
+      "start": 71.131,
+      "end": 71.299,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "hours",
+      "start": 71.334,
+      "end": 71.614,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "as",
+      "start": 71.649,
+      "end": 71.845,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "needed",
+      "start": 71.88,
+      "end": 72.188,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "for",
+      "start": 72.223,
+      "end": 72.447,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "throat",
+      "start": 72.482,
+      "end": 72.791,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "pain",
+      "start": 72.826,
+      "end": 73.078,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "or",
+      "start": 73.113,
+      "end": 73.309,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "fever,",
+      "start": 73.344,
+      "end": 73.624,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "do",
+      "start": 73.782,
+      "end": 73.978,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "warm",
+      "start": 74.013,
+      "end": 74.265,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "salt",
+      "start": 74.3,
+      "end": 74.552,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "water",
+      "start": 74.587,
+      "end": 74.867,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "gargles",
+      "start": 74.902,
+      "end": 75.238,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "three",
+      "start": 75.273,
+      "end": 75.553,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "times",
+      "start": 75.588,
+      "end": 75.868,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "a",
+      "start": 75.903,
+      "end": 76.071,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "day,",
+      "start": 76.106,
+      "end": 76.331,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "and",
+      "start": 76.488,
+      "end": 76.712,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "drink",
+      "start": 76.747,
+      "end": 77.027,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "plenty",
+      "start": 77.062,
+      "end": 77.37,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "of",
+      "start": 77.405,
+      "end": 77.602,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "fluids.",
+      "start": 77.637,
+      "end": 77.945,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "If",
+      "start": 78.277,
+      "end": 78.473,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "your",
+      "start": 78.508,
+      "end": 78.761,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "fever",
+      "start": 78.796,
+      "end": 79.076,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "persists",
+      "start": 79.111,
+      "end": 79.475,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "beyond",
+      "start": 79.51,
+      "end": 79.818,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "three",
+      "start": 79.853,
+      "end": 80.133,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "more",
+      "start": 80.168,
+      "end": 80.42,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "days,",
+      "start": 80.455,
+      "end": 80.707,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "worsens,",
+      "start": 80.865,
+      "end": 81.201,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "or",
+      "start": 81.359,
+      "end": 81.555,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "you",
+      "start": 81.59,
+      "end": 81.814,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "develop",
+      "start": 81.849,
+      "end": 82.185,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "difficulty",
+      "start": 82.22,
+      "end": 82.64,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "breathing",
+      "start": 82.675,
+      "end": 83.067,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "or",
+      "start": 83.102,
+      "end": 83.298,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "swallowing",
+      "start": 83.333,
+      "end": 83.754,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "liquids,",
+      "start": 83.789,
+      "end": 84.125,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "come",
+      "start": 84.282,
+      "end": 84.534,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "back",
+      "start": 84.569,
+      "end": 84.821,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "right",
+      "start": 84.856,
+      "end": 85.137,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "away",
+      "start": 85.172,
+      "end": 85.424,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "for",
+      "start": 85.459,
+      "end": 85.683,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "re-evaluation.",
+      "start": 85.718,
+      "end": 86.194,
+      "speaker": "Doctor"
+    },
+    {
+      "w": "Thank",
+      "start": 86.886,
+      "end": 87.166,
+      "speaker": "Patient"
+    },
+    {
+      "w": "you,",
+      "start": 87.201,
+      "end": 87.425,
+      "speaker": "Patient"
+    },
+    {
+      "w": "doctor.",
+      "start": 87.582,
+      "end": 87.89,
+      "speaker": "Patient"
+    },
+    {
+      "w": "I",
+      "start": 88.223,
+      "end": 88.391,
+      "speaker": "Patient"
+    },
+    {
+      "w": "will",
+      "start": 88.426,
+      "end": 88.678,
+      "speaker": "Patient"
+    },
+    {
+      "w": "follow",
+      "start": 88.713,
+      "end": 89.021,
+      "speaker": "Patient"
+    },
+    {
+      "w": "that.",
+      "start": 89.056,
+      "end": 89.308,
+      "speaker": "Patient"
+    }
+  ],
+  "note": {
+    "S": "Patient reports a sore throat for the past three days that hurts when swallowing. States a mild fever of about 100.4°F last night and feeling a bit tired. Denies cough, runny nose, skin rash, difficulty breathing, chest pain, and known drug allergies. Asks whether antibiotics are needed and requests advice for pain and fever control.",
+    "O": "Temperature 100.2°F, blood pressure 118/76 mmHg, pulse 82 bpm. Throat mildly erythematous without white exudates; tonsils not enlarged. No cervical lymphadenopathy. Lung auscultation clear.",
+    "A": "Acute viral pharyngitis (likely viral etiology, low likelihood of streptococcal infection).",
+    "P": "1. Symptomatic treatment: Acetaminophen (paracetamol) 500 mg PO every 8 hours as needed for throat pain or fever.\n2. Warm salt‑water gargles three times daily.\n3. Encourage adequate fluid intake.\n4. No antibiotics prescribed at this time.\n5. Return precautions: Seek care if fever persists beyond three additional days, symptoms worsen, or difficulty breathing or swallowing liquids develops.\n6. Follow‑up: Routine follow‑up not required unless symptoms change.",
+    "icd": [
+      {
+        "code": "J02.9",
+        "description": "Acute pharyngitis, unspecified"
+      },
+      {
+        "code": "R50.9",
+        "description": "Fever, unspecified"
+      },
+      {
+        "code": "R53.1",
+        "description": "Weakness"
+      }
+    ]
+  },
+  "fhir_excerpt": {
+    "resourceType": "Bundle",
+    "type": "transaction",
+    "timestamp": "2026-12-29T18:32:48.675576+00:00",
+    "identifier": {
+      "system": "urn:project-cura:bundle",
+      "value": "SYNTHETIC-PHASE0-01-phase0-synthetic-sore-throat-01"
+    },
+    "entry": [
+      {
+        "fullUrl": "urn:uuid:ed3ad001-16e9-47ac-8eaa-90f4c6819478",
+        "resource": {
+          "resourceType": "Encounter",
+          "id": "ed3ad001-16e9-47ac-8eaa-90f4c6819478",
+          "identifier": [
+            {
+              "system": "urn:project-cura:session",
+              "value": "phase0-synthetic-sore-throat-01"
+            }
+          ],
+          "status": "finished",
+          "class": {
+            "system": "http://terminology.hl7.org/CodeSystem/v3-ActCode",
+            "code": "AMB",
+            "display": "ambulatory"
+          },
+          "type": [
+            {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "308335008",
+                  "display": "Patient encounter procedure"
+                }
+              ]
+            }
+          ],
+          "subject": {
+            "reference": "Patient/SYNTHETIC-PHASE0-01"
+          },
+          "period": {
+            "start": "2026-12-29T18:32:48.675576+00:00",
+            "end": "2026-12-29T18:32:48.675576+00:00"
+          },
+          "reasonCode": [
+            {
+              "text": "Patient reports a sore throat for the past three days that hurts when swallowing. States a mild fever of about 100.4°F last night and feeling a bit tired. Denies cough, runny nose, skin rash, difficul"
+            }
+          ],
+          "extension": [
+            {
+              "url": "urn:project-cura:soap-subjective",
+              "valueString": "Patient reports a sore throat for the past three days that hurts when swallowing. States a mild fever of about 100.4°F last night and feeling a bit tired. Denies cough, runny nose, skin rash, difficulty breathing, chest pain, and known drug allergies. Asks whether antibiotics are needed and requests advice for pain and fever control."
+            },
+            {
+              "url": "urn:project-cura:soap-objective",
+              "valueString": "Temperature 100.2°F, blood pressure 118/76 mmHg, pulse 82 bpm. Throat mildly erythematous without white exudates; tonsils not enlarged. No cervical lymphadenopathy. Lung auscultation clear."
+            },
+            {
+              "url": "urn:project-cura:soap-assessment",
+              "valueString": "Acute viral pharyngitis (likely viral etiology, low likelihood of streptococcal infection)."
+            },
+            {
+              "url": "urn:project-cura:soap-plan",
+              "valueString": "1. Symptomatic treatment: Acetaminophen (paracetamol) 500 mg PO every 8 hours as needed for throat pain or fever.\n2. Warm salt‑water gargles three times daily.\n3. Encourage adequate fluid intake.\n4. No antibiotics prescribed at this time.\n5. Return precautions: Seek care if fever persists beyond three additional days, symptoms worsen, or difficulty breathing or swallowing liquids develops.\n6. Follow‑up: Routine follow‑up not required unless symptoms change."
+            }
+          ]
+        },
+        "request": {
+          "method": "POST",
+          "url": "Encounter"
+        }
+      },
+      {
+        "fullUrl": "urn:uuid:aa9e3201-5a99-4544-be57-ebd8977f753c",
+        "resource": {
+          "resourceType": "Condition",
+          "id": "aa9e3201-5a99-4544-be57-ebd8977f753c",
+          "clinicalStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+                "code": "active",
+                "display": "Active"
+              }
+            ]
+          },
+          "verificationStatus": {
+            "coding": [
+              {
+                "system": "http://terminology.hl7.org/CodeSystem/condition-ver-status",
+                "code": "confirmed",
+                "display": "Confirmed"
+              }
+            ]
+          },
+          "code": {
+            "coding": [
+              {
+                "system": "http://hl7.org/fhir/sid/icd-10-cm",
+                "code": "J02.9",
+                "display": "Acute pharyngitis, unspecified"
+              }
+            ],
+            "text": "Acute pharyngitis, unspecified"
+          },
+          "subject": {
+            "reference": "Patient/SYNTHETIC-PHASE0-01"
+          },
+          "recordedDate": "2026-12-29T18:32:48.675576+00:00"
+        },
+        "request": {
+          "method": "POST",
+          "url": "Condition"
+        }
+      }
+    ]
+  }
+}

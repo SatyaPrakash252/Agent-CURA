@@ -3,7 +3,6 @@
 import React from 'react';
 import { AuthProvider, useAuth } from '../../hooks/useAuth'; // updated path resolution
 import LoginPage from '../../app/login/page';
-import Loader from '../ui/Loader';
 
 interface AuthWrapperProps {
   children: React.ReactNode;
@@ -14,8 +13,10 @@ function AuthContent({ children }: AuthWrapperProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--bg-base)] text-[var(--text-primary)] transition-colors duration-200">
-        <Loader variant="ring" text="Loading..." />
+      <div className="min-h-screen flex items-center justify-center bg-paper text-ink">
+        <p role="status" aria-live="polite" className="font-mono text-meta text-ink-55">
+          Checking session…
+        </p>
       </div>
     );
   }

@@ -1,115 +1,142 @@
-import type { Config } from "tailwindcss";
+import type { Config } from 'tailwindcss';
 
 const config: Config = {
   content: [
-    "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
-    "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
+    './src/components/**/*.{js,ts,jsx,tsx,mdx}',
+    './src/app/**/*.{js,ts,jsx,tsx,mdx}',
   ],
-  darkMode: "class",
   theme: {
-    extend: {
-      fontFamily: {
-        sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
+    colors: {
+      transparent: 'transparent',
+      current: 'currentColor',
+      paper: 'var(--paper)',
+      surface: 'var(--surface)',
+      ink: {
+        DEFAULT: 'var(--ink)',
+        70: 'var(--ink-70)',
+        55: 'var(--ink-55)',
       },
-      colors: {
-        cura: {
-          bg: "#0a1628",
-          surface: "#111d32",
-          "surface-hover": "#1a2940",
-          border: "#1e3a5f",
-          primary: "#00d4ff",
-          "primary-glow": "rgba(0, 212, 255, 0.15)",
-          success: "#10b981",
-          warning: "#f59e0b",
-          danger: "#ef4444",
-          "text-primary": "#e2e8f0",
-          "text-secondary": "#94a3b8",
-          "text-muted": "#64748b",
-          doctor: "#00d4ff",
-          patient: "#f59e0b",
+      rule: 'var(--rule)',
+      accent: 'var(--accent)',
+    },
+    fontFamily: {
+      sans: ['var(--font-sans)', 'system-ui', '-apple-system', 'sans-serif'],
+      serif: ['var(--font-serif)', 'Georgia', 'serif'],
+      mono: ['var(--font-mono)', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+    },
+    fontWeight: {
+      normal: '400',
+      medium: '500',
+    },
+    fontSize: {
+      display: [
+        'var(--text-display)',
+        {
+          lineHeight: 'var(--leading-display)',
+          letterSpacing: 'var(--tracking-display)',
+          fontWeight: '500',
         },
-      },
-      animation: {
-        fadeIn: "fadeIn 0.5s ease-out forwards",
-        slideUp: "slideUp 0.4s ease-out forwards",
-        slideRight: "slideRight 0.3s ease-out forwards",
-        "pulse-glow": "pulse-glow 2s ease-in-out infinite",
-        float: "float 3s ease-in-out infinite",
-        "spin-slow": "spin 3s linear infinite",
-        "bounce-stagger-1": "bounceStagger 1.4s ease-in-out infinite",
-        "bounce-stagger-2": "bounceStagger 1.4s ease-in-out 0.2s infinite",
-        "bounce-stagger-3": "bounceStagger 1.4s ease-in-out 0.4s infinite",
-        "waveform-1": "waveform 0.6s ease-in-out infinite alternate",
-        "waveform-2": "waveform 0.6s ease-in-out 0.1s infinite alternate",
-        "waveform-3": "waveform 0.6s ease-in-out 0.2s infinite alternate",
-        "waveform-4": "waveform 0.6s ease-in-out 0.3s infinite alternate",
-        "waveform-5": "waveform 0.6s ease-in-out 0.4s infinite alternate",
-        "slide-in-modal": "slideInModal 0.3s ease-out forwards",
-        "pulse-ring": "pulseRing 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite",
-        "critical-flash": "criticalFlash 1s ease-in-out infinite",
-      },
-      keyframes: {
-        fadeIn: {
-          "0%": { opacity: "0", transform: "translateY(8px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" },
+      ],
+      h1: [
+        'var(--text-h1)',
+        {
+          lineHeight: 'var(--leading-h1)',
+          letterSpacing: 'var(--tracking-h1)',
+          fontWeight: '500',
         },
-        slideUp: {
-          "0%": { opacity: "0", transform: "translateY(20px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" },
+      ],
+      h2: [
+        'var(--text-h2)',
+        {
+          lineHeight: 'var(--leading-h2)',
+          letterSpacing: 'var(--tracking-h2)',
+          fontWeight: '500',
         },
-        slideRight: {
-          "0%": { opacity: "0", transform: "translateX(-20px)" },
-          "100%": { opacity: "1", transform: "translateX(0)" },
+      ],
+      h3: [
+        'var(--text-h3)',
+        {
+          lineHeight: 'var(--leading-h3)',
+          letterSpacing: 'var(--tracking-h3)',
+          fontWeight: '500',
         },
-        "pulse-glow": {
-          "0%, 100%": {
-            boxShadow: "0 0 5px rgba(0, 212, 255, 0.2), 0 0 20px rgba(0, 212, 255, 0.1)",
-          },
-          "50%": {
-            boxShadow: "0 0 20px rgba(0, 212, 255, 0.4), 0 0 40px rgba(0, 212, 255, 0.2)",
-          },
+      ],
+      'body-lg': [
+        'var(--text-body-lg)',
+        {
+          lineHeight: 'var(--leading-body-lg)',
+          letterSpacing: 'var(--tracking-body-lg)',
+          fontWeight: '400',
         },
-        float: {
-          "0%, 100%": { transform: "translateY(0)" },
-          "50%": { transform: "translateY(-6px)" },
+      ],
+      body: [
+        'var(--text-body)',
+        {
+          lineHeight: 'var(--leading-body)',
+          letterSpacing: 'var(--tracking-body)',
+          fontWeight: '400',
         },
-        bounceStagger: {
-          "0%, 80%, 100%": { transform: "scale(0)" },
-          "40%": { transform: "scale(1)" },
+      ],
+      meta: [
+        'var(--text-meta)',
+        {
+          lineHeight: 'var(--leading-meta)',
+          letterSpacing: 'var(--tracking-meta)',
+          fontWeight: '400',
         },
-        waveform: {
-          "0%": { height: "8px" },
-          "100%": { height: "32px" },
+      ],
+      micro: [
+        'var(--text-micro)',
+        {
+          lineHeight: 'var(--leading-micro)',
+          letterSpacing: 'var(--tracking-micro)',
+          fontWeight: '500',
         },
-        slideInModal: {
-          "0%": { opacity: "0", transform: "translateY(16px) scale(0.98)" },
-          "100%": { opacity: "1", transform: "translateY(0) scale(1)" },
-        },
-        pulseRing: {
-          "0%": { transform: "scale(1)", opacity: "0.8" },
-          "100%": { transform: "scale(1.8)", opacity: "0" },
-        },
-        criticalFlash: {
-          "0%, 100%": { borderColor: "rgba(239, 68, 68, 0.3)" },
-          "50%": { borderColor: "rgba(239, 68, 68, 0.8)" },
-        },
-      },
-      backdropBlur: {
-        xs: "2px",
-        "2xl": "40px",
-        "3xl": "64px",
-      },
-      boxShadow: {
-        glow: "0 0 15px rgba(0, 212, 255, 0.3), 0 0 45px rgba(0, 212, 255, 0.1)",
-        "glow-sm": "0 0 8px rgba(0, 212, 255, 0.2)",
-        "glow-lg": "0 0 30px rgba(0, 212, 255, 0.4), 0 0 60px rgba(0, 212, 255, 0.15)",
-        "glow-success": "0 0 15px rgba(16, 185, 129, 0.3)",
-        "glow-warning": "0 0 15px rgba(245, 158, 11, 0.3)",
-        "glow-danger": "0 0 15px rgba(239, 68, 68, 0.3)",
-        glass: "0 8px 32px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05)",
-        "card-hover": "0 12px 40px rgba(0, 0, 0, 0.4), 0 0 20px rgba(0, 212, 255, 0.1)",
-      },
+      ],
+    },
+    spacing: {
+      0: '0px',
+      px: '1px',
+      1: 'var(--space-1)',
+      2: 'var(--space-2)',
+      3: 'var(--space-3)',
+      4: 'var(--space-4)',
+      6: 'var(--space-6)',
+      8: 'var(--space-8)',
+      12: 'var(--space-12)',
+      16: 'var(--space-16)',
+      24: 'var(--space-24)',
+      32: 'var(--space-32)',
+      rail: 'var(--rail-height)',
+      gutter: 'var(--grid-gutter)',
+      page: 'var(--page-margin)',
+    },
+    maxWidth: {
+      none: 'none',
+      full: '100%',
+      container: 'var(--grid-max-width)',
+      prose: 'var(--measure-prose)',
+    },
+    borderRadius: {
+      none: 'var(--radius-none)',
+      control: 'var(--radius-control)',
+    },
+    boxShadow: {
+      none: 'none',
+      dialog: 'var(--shadow-dialog)',
+    },
+    backdropBlur: {
+      none: '0px',
+    },
+    transitionDuration: {
+      state: 'var(--dur-state)',
+      move: 'var(--dur-move)',
+      panel: 'var(--dur-panel)',
+      narrative: 'var(--dur-narrative)',
+    },
+    transitionTimingFunction: {
+      ui: 'var(--ease-ui)',
+      narrative: 'var(--ease-narrative)',
     },
   },
   plugins: [],
