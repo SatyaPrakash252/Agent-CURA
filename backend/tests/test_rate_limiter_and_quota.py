@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -47,6 +48,7 @@ def _configure_env(monkeypatch, *, deepgram_key: str = "") -> None:
     reset_quota_state()
 
 
+@contextmanager
 def _make_client(monkeypatch, *, deepgram_key: str = ""):
     _configure_env(monkeypatch, deepgram_key=deepgram_key)
     with (
@@ -58,7 +60,8 @@ def _make_client(monkeypatch, *, deepgram_key: str = ""):
         from app.main import create_app
 
         app = create_app()
-        return TestClient(app)
+        with TestClient(app) as client:
+            yield client
 
 
 def _auth_header(
@@ -349,9 +352,6 @@ def test_general_api_limits_60_per_user_and_120_per_ip(monkeypatch):
 
 
 def test_websocket_caps_3_concurrent_connections_per_user(monkeypatch):
-    tok1 = create_access_token({"sub": "dr_ws_cap", "role": "doctor", "org_id": DEFAULT_ORG_ID})
-    tok2 = create_access_token({"sub": "dr_ws_other", "role": "doctor", "org_id": DEFAULT_ORG_ID})
-
     with (
         _make_client(monkeypatch) as client,
         patch(
@@ -360,6 +360,10 @@ def test_websocket_caps_3_concurrent_connections_per_user(monkeypatch):
             return_value={"username": "dr_ws_cap", "role": "doctor", "is_active": True},
         ),
     ):
+        tok1 = create_access_token({"sub": "dr_ws_cap", "role": "doctor", "org_id": DEFAULT_ORG_ID})
+        tok2 = create_access_token(
+            {"sub": "dr_ws_other", "role": "doctor", "org_id": DEFAULT_ORG_ID}
+        )
         with (
             client.websocket_connect(f"/ws/v1/audio/ws-1?token={tok1}") as ws1,
             client.websocket_connect(f"/ws/v1/audio/ws-2?token={tok1}") as _ws2,

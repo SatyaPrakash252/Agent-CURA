@@ -16,6 +16,7 @@ from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
 from sqlalchemy import create_engine, text
 
+from app.config import get_settings
 from app.core.retry import llm_circuit_breaker
 from app.middleware.rate_limiter import reset_rate_limiter_state
 from app.services.quota import reset_quota_state
@@ -23,7 +24,10 @@ from app.services.quota import reset_quota_state
 
 @pytest.fixture(autouse=True)
 def _isolate_resilience_and_worker(monkeypatch):
-    """Keep circuit breaker, rate limiter, and quota state clean in unit tests."""
+    """Keep circuit breaker, rate limiter, and quota state isolated from live .env Redis."""
+    monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "")
+    monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "")
+    get_settings.cache_clear()
     llm_circuit_breaker.reset()
     reset_rate_limiter_state()
     reset_quota_state()
@@ -32,6 +36,7 @@ def _isolate_resilience_and_worker(monkeypatch):
     llm_circuit_breaker.reset()
     reset_rate_limiter_state()
     reset_quota_state()
+    get_settings.cache_clear()
 
 
 @pytest.fixture(scope="session")
