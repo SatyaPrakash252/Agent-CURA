@@ -30,8 +30,15 @@ from fastapi import (
 )
 
 from app.config import DEFAULT_ORG_ID, get_settings
+from app.core.errors import QuotaExceeded
 from app.middleware.auth import decode_token, get_current_user
+from app.middleware.rate_limiter import acquire_ws_slot, enforce_rate_limit, release_ws_slot
 from app.services.audio_storage import save_audio_to_storage
+from app.services.quota import (
+    BYTES_PER_AUDIO_SECOND,
+    consume_audio_seconds,
+    ensure_audio_quota_available,
+)
 from app.services.transcriber import transcribe_audio
 
 logger = logging.getLogger(__name__)
@@ -43,9 +50,7 @@ MAX_AUDIO_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
 ALLOWED_AUDIO_CONTENT_TYPES = {"audio/wav", "audio/x-wav", "audio/wave", "audio/webm"}
 _UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1 MB
 
-# Per-user rate limit for temporary transcription tokens: 10 / hour
-_TOKEN_LIMIT_REQUESTS = 10
-_TOKEN_LIMIT_WINDOW_SECONDS = 3600
+# Retained for backward-compatible test fixture resets; limit enforcement uses rate_limiter.py
 _token_rate_windows: dict[str, list[float]] = defaultdict(list)
 
 # Cached Deepgram project IDs keyed by SHA-256 of the API key
@@ -66,22 +71,6 @@ MAX_DG_RECONNECT_ATTEMPTS = 3
 DG_RECONNECT_BASE_DELAY = 1.0  # seconds
 
 
-def _enforce_token_rate_limit(username: str) -> None:
-    """Enforce 10 temporary transcription token requests per hour per user."""
-    now = time.monotonic()
-    cutoff = now - _TOKEN_LIMIT_WINDOW_SECONDS
-    recent = [ts for ts in _token_rate_windows[username] if ts > cutoff]
-    if len(recent) >= _TOKEN_LIMIT_REQUESTS:
-        _token_rate_windows[username] = recent
-        raise HTTPException(
-            status_code=429,
-            detail="Temporary transcription token rate limit exceeded (10 per hour).",
-            headers={"Retry-After": str(_TOKEN_LIMIT_WINDOW_SECONDS)},
-        )
-    recent.append(now)
-    _token_rate_windows[username] = recent
-
-
 @router.get("/api/v1/transcribe/token")
 async def get_temp_transcribe_token(user: dict = Depends(get_current_user)) -> dict:
     """
@@ -93,8 +82,16 @@ async def get_temp_transcribe_token(user: dict = Depends(get_current_user)) -> d
     if not api_key:
         raise HTTPException(status_code=503, detail="Temporary transcription token unavailable")
 
-    username = user.get("username") or "unknown"
-    _enforce_token_rate_limit(username)
+    username = str(user.get("username") or "unknown")
+    org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
+    await enforce_rate_limit(
+        scope="transcribe_token",
+        identity=username,
+        limit=settings.RATE_LIMIT_TRANSCRIBE_TOKEN_PER_HOUR,
+        window_seconds=3600,
+        detail="Temporary transcription token rate limit exceeded (10 per hour).",
+    )
+    await ensure_audio_quota_available(org_id=org_id)
 
     headers = {
         "Authorization": f"Token {api_key}",
@@ -316,297 +313,343 @@ async def audio_websocket(
         await websocket.close(code=4401)
         return
 
-    ws_org_id = str(payload.get("org_id") or DEFAULT_ORG_ID)
-    await websocket.accept()
-    logger.info("[%s] WebSocket connected (user: %s)", session_id, payload.get("sub"))
-
     settings = get_settings()
-    dg_api_key = settings.DEEPGRAM_API_KEY
-    use_deepgram = bool(dg_api_key and len(dg_api_key.strip()) > 0)
+    ws_user = str(payload.get("sub"))
+    ws_org_id = str(payload.get("org_id") or DEFAULT_ORG_ID)
+    ws_allowed, ws_active, slot_backend = await acquire_ws_slot(
+        identity=ws_user,
+        limit=settings.WS_MAX_CONCURRENT_PER_USER,
+    )
+    if not ws_allowed:
+        logger.warning(
+            "[%s] Rejected WebSocket connection: concurrent limit exceeded (user=%s active=%d max=%d)",
+            session_id,
+            ws_user,
+            ws_active,
+            settings.WS_MAX_CONCURRENT_PER_USER,
+        )
+        await websocket.close(code=4429)
+        return
 
     dg_ws = None
     dg_receive_task = None
-    dg_reconnect_count = 0
-    dg_lock = asyncio.Lock()
+    heartbeat_task = None
+    unbilled_dg_bytes = 0
+    used_deepgram_stream = False
+    segment_counter = 0
 
-    async def connect_deepgram() -> bool:
-        """Connect (or reconnect) to Deepgram WebSocket. Returns True on success."""
-        nonlocal dg_ws, dg_receive_task
+    try:
+        await websocket.accept()
+        logger.info("[%s] WebSocket connected (user: %s)", session_id, ws_user)
 
-        if not use_deepgram:
-            return False
-        url = _build_deepgram_url(language)
-        try:
-            headers = {"Authorization": f"Token {dg_api_key}"}
+        dg_api_key = settings.DEEPGRAM_API_KEY
+        use_deepgram = bool(dg_api_key and len(dg_api_key.strip()) > 0)
+
+        dg_reconnect_count = 0
+        dg_lock = asyncio.Lock()
+
+        async def connect_deepgram() -> bool:
+            """Connect (or reconnect) to Deepgram WebSocket. Returns True on success."""
+            nonlocal dg_ws, dg_receive_task, used_deepgram_stream
+
+            if not use_deepgram:
+                return False
+            await ensure_audio_quota_available(org_id=ws_org_id)
+            url = _build_deepgram_url(language)
             try:
-                dg_ws = await asyncio.wait_for(
-                    websockets.connect(
-                        url,
-                        additional_headers=headers,
-                        ping_interval=20,
-                        ping_timeout=10,
-                    ),
-                    timeout=10.0,
-                )
-            except TypeError:
-                dg_ws = await asyncio.wait_for(
-                    websockets.connect(
-                        url,
-                        extra_headers=headers,
-                        ping_interval=20,
-                        ping_timeout=10,
-                    ),
-                    timeout=10.0,
-                )
-            logger.info(
-                "[%s] Connected to Deepgram WebSocket (attempt %d)",
-                session_id,
-                dg_reconnect_count + 1,
-            )
-
-            if dg_receive_task and not dg_receive_task.done():
-                dg_receive_task.cancel()
-            dg_receive_task = asyncio.create_task(receive_deepgram_transcripts())
-
-            with contextlib.suppress(Exception):
-                await websocket.send_json(
-                    {
-                        "type": "status",
-                        "data": {"status": "connected", "stt_engine": "deepgram"},
-                    }
-                )
-
-            return True
-        except Exception as e:
-            logger.error(
-                "[%s] Deepgram connection failed (attempt %d): %s",
-                session_id,
-                dg_reconnect_count + 1,
-                e,
-            )
-            dg_ws = None
-            return False
-
-    async def reconnect_deepgram() -> bool:
-        """Attempt to reconnect to Deepgram with exponential backoff."""
-        nonlocal dg_reconnect_count, dg_ws
-
-        async with dg_lock:
-            if is_ws_open(dg_ws):
-                return True
-
-            for attempt in range(MAX_DG_RECONNECT_ATTEMPTS):
-                dg_reconnect_count += 1
-                delay = DG_RECONNECT_BASE_DELAY * (2**attempt)
+                headers = {"Authorization": f"Token {dg_api_key}"}
+                try:
+                    dg_ws = await asyncio.wait_for(
+                        websockets.connect(
+                            url,
+                            additional_headers=headers,
+                            ping_interval=20,
+                            ping_timeout=10,
+                        ),
+                        timeout=10.0,
+                    )
+                except TypeError:
+                    dg_ws = await asyncio.wait_for(
+                        websockets.connect(
+                            url,
+                            extra_headers=headers,
+                            ping_interval=20,
+                            ping_timeout=10,
+                        ),
+                        timeout=10.0,
+                    )
+                used_deepgram_stream = True
                 logger.info(
-                    "[%s] Reconnecting to Deepgram in %.1fs (attempt %d/%d)...",
+                    "[%s] Connected to Deepgram WebSocket (attempt %d)",
                     session_id,
-                    delay,
-                    attempt + 1,
-                    MAX_DG_RECONNECT_ATTEMPTS,
+                    dg_reconnect_count + 1,
                 )
+
+                if dg_receive_task and not dg_receive_task.done():
+                    dg_receive_task.cancel()
+                dg_receive_task = asyncio.create_task(receive_deepgram_transcripts())
 
                 with contextlib.suppress(Exception):
                     await websocket.send_json(
                         {
                             "type": "status",
-                            "data": {"status": "reconnecting", "attempt": attempt + 1},
+                            "data": {"status": "connected", "stt_engine": "deepgram"},
                         }
                     )
 
-                await asyncio.sleep(delay)
-
-                if await connect_deepgram():
-                    return True
-
-            logger.error(
-                "[%s] Deepgram reconnection exhausted. Falling back to local Whisper.", session_id
-            )
-            with contextlib.suppress(Exception):
-                await websocket.send_json(
-                    {
-                        "type": "status",
-                        "data": {"status": "fallback", "stt_engine": "whisper"},
-                    }
+                return True
+            except QuotaExceeded:
+                raise
+            except Exception as e:
+                logger.error(
+                    "[%s] Deepgram connection failed (attempt %d): %s",
+                    session_id,
+                    dg_reconnect_count + 1,
+                    e,
                 )
-            return False
-
-    async def send_to_deepgram(data: bytes) -> bool:
-        """Send audio data to Deepgram, handling dead sockets gracefully."""
-        nonlocal dg_ws
-
-        if not is_ws_open(dg_ws):
-            success = await reconnect_deepgram()
-            if not success:
+                dg_ws = None
                 return False
 
-        try:
-            await dg_ws.send(data)
-            return True
-        except Exception as e:
-            logger.warning("[%s] Deepgram send failed: %s. Triggering reconnect.", session_id, e)
-            dg_ws = None
-            success = await reconnect_deepgram()
-            if success:
-                try:
-                    await dg_ws.send(data)
+        async def reconnect_deepgram() -> bool:
+            """Attempt to reconnect to Deepgram with exponential backoff."""
+            nonlocal dg_reconnect_count, dg_ws
+
+            async with dg_lock:
+                if is_ws_open(dg_ws):
                     return True
-                except Exception:
-                    return False
-            return False
 
-    all_audio_data = bytearray()
-    fallback_buffer = bytearray()
-    is_paused = False
-    patient_id = "unknown"
-    segment_counter = 0
-    start_time = time.monotonic()
-    current_speaker = "Doctor"
+                for attempt in range(MAX_DG_RECONNECT_ATTEMPTS):
+                    dg_reconnect_count += 1
+                    delay = DG_RECONNECT_BASE_DELAY * (2**attempt)
+                    logger.info(
+                        "[%s] Reconnecting to Deepgram in %.1fs (attempt %d/%d)...",
+                        session_id,
+                        delay,
+                        attempt + 1,
+                        MAX_DG_RECONNECT_ATTEMPTS,
+                    )
 
-    async def receive_deepgram_transcripts():
-        """Listen for Deepgram responses and forward them to the frontend."""
-        nonlocal segment_counter
-        try:
-            while is_ws_open(dg_ws):
-                try:
-                    res = await asyncio.wait_for(dg_ws.recv(), timeout=30.0)
-                except TimeoutError:
-                    try:
-                        await dg_ws.send(json.dumps({"type": "KeepAlive"}))
-                    except Exception:
-                        break
-                    continue
+                    with contextlib.suppress(Exception):
+                        await websocket.send_json(
+                            {
+                                "type": "status",
+                                "data": {"status": "reconnecting", "attempt": attempt + 1},
+                            }
+                        )
 
-                data = json.loads(res)
+                    await asyncio.sleep(delay)
 
-                if data.get("type") == "Results":
-                    channel = data.get("channel", {})
-                    alternatives = channel.get("alternatives", [])
-                    if alternatives:
-                        alt = alternatives[0]
-                        text = alt.get("transcript", "").strip()
-                        if not text:
-                            continue
+                    if await connect_deepgram():
+                        return True
 
-                        speaker_label = "Doctor"
-                        words = alt.get("words", [])
-                        if words:
-                            speaker_counts = {}
-                            for w in words:
-                                spk_id = w.get("speaker", 0)
-                                speaker_counts[spk_id] = speaker_counts.get(spk_id, 0) + 1
-                            if speaker_counts:
-                                dominant_spk = max(speaker_counts, key=speaker_counts.get)
-                                speaker_label = "Doctor" if dominant_spk == 0 else "Patient"
-
-                        is_final = data.get("is_final", False)
-                        speech_final = data.get("speech_final", False)
-                        if is_final:
-                            segment_counter += 1
-                        elapsed = time.monotonic() - start_time
-
-                        response = {
-                            "type": "transcript",
-                            "data": {
-                                "text": text,
-                                "speaker": speaker_label,
-                                "timestamp": round(elapsed, 2),
-                                "is_final": is_final,
-                                "speech_final": speech_final,
-                            },
+                logger.error(
+                    "[%s] Deepgram reconnection exhausted. Falling back to local Whisper.",
+                    session_id,
+                )
+                with contextlib.suppress(Exception):
+                    await websocket.send_json(
+                        {
+                            "type": "status",
+                            "data": {"status": "fallback", "stt_engine": "whisper"},
                         }
+                    )
+                return False
+
+        async def send_to_deepgram(data: bytes) -> bool:
+            """Send audio data to Deepgram, handling dead sockets gracefully."""
+            nonlocal dg_ws
+
+            if not is_ws_open(dg_ws):
+                success = await reconnect_deepgram()
+                if not success:
+                    return False
+
+            try:
+                await dg_ws.send(data)
+                return True
+            except QuotaExceeded:
+                raise
+            except Exception as e:
+                logger.warning(
+                    "[%s] Deepgram send failed: %s. Triggering reconnect.", session_id, e
+                )
+                dg_ws = None
+                success = await reconnect_deepgram()
+                if success:
+                    try:
+                        await dg_ws.send(data)
+                        return True
+                    except Exception:
+                        return False
+                return False
+
+        all_audio_data = bytearray()
+        fallback_buffer = bytearray()
+        is_paused = False
+        patient_id = "unknown"
+        start_time = time.monotonic()
+        current_speaker = "Doctor"
+
+        async def receive_deepgram_transcripts():
+            """Listen for Deepgram responses and forward them to the frontend."""
+            nonlocal segment_counter
+            try:
+                while is_ws_open(dg_ws):
+                    try:
+                        res = await asyncio.wait_for(dg_ws.recv(), timeout=30.0)
+                    except TimeoutError:
                         try:
-                            await websocket.send_json(response)
+                            await dg_ws.send(json.dumps({"type": "KeepAlive"}))
                         except Exception:
                             break
+                        continue
 
-        except websockets.exceptions.ConnectionClosed as e:
-            logger.warning(
-                "[%s] Deepgram WebSocket closed: code=%s reason=%s", session_id, e.code, e.reason
-            )
-        except Exception as e:
-            logger.error("[%s] Deepgram receive error: %s", session_id, e)
+                    data = json.loads(res)
 
-        logger.info(
-            "[%s] Deepgram receive task ended — will reconnect on next audio chunk", session_id
-        )
+                    if data.get("type") == "Results":
+                        channel = data.get("channel", {})
+                        alternatives = channel.get("alternatives", [])
+                        if alternatives:
+                            alt = alternatives[0]
+                            text = alt.get("transcript", "").strip()
+                            if not text:
+                                continue
 
-    if use_deepgram:
-        await connect_deepgram()
-        if dg_ws is None:
-            use_deepgram = False
-            logger.warning(
-                "[%s] Initial Deepgram connection failed. Starting in Whisper-only mode.",
+                            speaker_label = "Doctor"
+                            words = alt.get("words", [])
+                            if words:
+                                speaker_counts = {}
+                                for w in words:
+                                    spk_id = w.get("speaker", 0)
+                                    speaker_counts[spk_id] = speaker_counts.get(spk_id, 0) + 1
+                                if speaker_counts:
+                                    dominant_spk = max(speaker_counts, key=speaker_counts.get)
+                                    speaker_label = "Doctor" if dominant_spk == 0 else "Patient"
+
+                            is_final = data.get("is_final", False)
+                            speech_final = data.get("speech_final", False)
+                            if is_final:
+                                segment_counter += 1
+                            elapsed = time.monotonic() - start_time
+
+                            response = {
+                                "type": "transcript",
+                                "data": {
+                                    "text": text,
+                                    "speaker": speaker_label,
+                                    "timestamp": round(elapsed, 2),
+                                    "is_final": is_final,
+                                    "speech_final": speech_final,
+                                },
+                            }
+                            try:
+                                await websocket.send_json(response)
+                            except Exception:
+                                break
+
+            except websockets.exceptions.ConnectionClosed as e:
+                logger.warning(
+                    "[%s] Deepgram WebSocket closed: code=%s reason=%s",
+                    session_id,
+                    e.code,
+                    e.reason,
+                )
+            except Exception as e:
+                logger.error("[%s] Deepgram receive error: %s", session_id, e)
+
+            logger.info(
+                "[%s] Deepgram receive task ended — will reconnect on next audio chunk",
                 session_id,
             )
 
-    async def process_fallback_audio():
-        """Fallback processing using Local Whisper REST if Deepgram fails."""
-        nonlocal segment_counter, current_speaker, fallback_buffer
-        if not fallback_buffer:
-            return
-
-        chunk_bytes = bytes(fallback_buffer)
-        fallback_buffer.clear()
-
-        num_samples = len(chunk_bytes) // BYTES_PER_SAMPLE
-        if num_samples == 0:
-            return
-
-        audio_array = np.frombuffer(chunk_bytes, dtype=np.int16).astype(np.float32)
-        audio_array = audio_array / 32768.0
-
-        current_speaker = _detect_speaker(audio_array, current_speaker, segment_counter)
-        lang_code = language if (language and language != "auto") else None
-
-        segments = transcribe_audio(audio_array, language=lang_code)
-
-        for seg in segments:
-            text = seg.get("text", "").strip()
-            if not text:
-                continue
-
-            lower = text.lower()
-            if lower in (
-                "thank you.",
-                "thanks for watching.",
-                "you",
-                "...",
-                "thank you for watching.",
-                "bye.",
-                "subscribe",
-                "thanks.",
-            ):
-                continue
-
-            segment_counter += 1
-            elapsed = time.monotonic() - start_time
-            response = {
-                "type": "transcript",
-                "data": {
-                    "text": text,
-                    "speaker": current_speaker,
-                    "timestamp": round(elapsed, 2),
-                    "is_final": True,
-                },
-            }
-            with contextlib.suppress(Exception):
-                await websocket.send_json(response)
-
-    async def heartbeat() -> None:
-        while True:
+        if use_deepgram:
             try:
-                await asyncio.sleep(15)
-                await websocket.send_json({"type": "ping", "data": {"ts": time.time()}})
-                if is_ws_open(dg_ws):
-                    with contextlib.suppress(Exception):
-                        await dg_ws.send(json.dumps({"type": "KeepAlive"}))
-            except Exception:
-                break
+                await connect_deepgram()
+            except QuotaExceeded as exc:
+                with contextlib.suppress(Exception):
+                    await websocket.send_json(
+                        {
+                            "type": "error",
+                            "code": "quota_exceeded",
+                            "detail": str(exc),
+                            "reset_at": exc.reset_at,
+                        }
+                    )
+                await websocket.close(code=4429)
+                return
+            if dg_ws is None:
+                use_deepgram = False
+                logger.warning(
+                    "[%s] Initial Deepgram connection failed. Starting in Whisper-only mode.",
+                    session_id,
+                )
 
-    heartbeat_task = asyncio.create_task(heartbeat())
+        async def process_fallback_audio():
+            """Fallback processing using Local Whisper REST if Deepgram fails."""
+            nonlocal segment_counter, current_speaker, fallback_buffer
+            if not fallback_buffer:
+                return
 
-    try:
+            chunk_bytes = bytes(fallback_buffer)
+            fallback_buffer.clear()
+
+            num_samples = len(chunk_bytes) // BYTES_PER_SAMPLE
+            if num_samples == 0:
+                return
+
+            audio_array = np.frombuffer(chunk_bytes, dtype=np.int16).astype(np.float32)
+            audio_array = audio_array / 32768.0
+
+            current_speaker = _detect_speaker(audio_array, current_speaker, segment_counter)
+            lang_code = language if (language and language != "auto") else None
+
+            segments = transcribe_audio(audio_array, language=lang_code)
+
+            for seg in segments:
+                text = seg.get("text", "").strip()
+                if not text:
+                    continue
+
+                lower = text.lower()
+                if lower in (
+                    "thank you.",
+                    "thanks for watching.",
+                    "you",
+                    "...",
+                    "thank you for watching.",
+                    "bye.",
+                    "subscribe",
+                    "thanks.",
+                ):
+                    continue
+
+                segment_counter += 1
+                elapsed = time.monotonic() - start_time
+                response = {
+                    "type": "transcript",
+                    "data": {
+                        "text": text,
+                        "speaker": current_speaker,
+                        "timestamp": round(elapsed, 2),
+                        "is_final": True,
+                    },
+                }
+                with contextlib.suppress(Exception):
+                    await websocket.send_json(response)
+
+        async def heartbeat() -> None:
+            while True:
+                try:
+                    await asyncio.sleep(15)
+                    await websocket.send_json({"type": "ping", "data": {"ts": time.time()}})
+                    if is_ws_open(dg_ws):
+                        with contextlib.suppress(Exception):
+                            await dg_ws.send(json.dumps({"type": "KeepAlive"}))
+                except Exception:
+                    break
+
+        heartbeat_task = asyncio.create_task(heartbeat())
+
         while True:
             message = await websocket.receive()
 
@@ -626,7 +669,52 @@ async def audio_websocket(
                 all_audio_data.extend(raw_bytes)
 
                 if use_deepgram:
-                    sent = await send_to_deepgram(raw_bytes)
+                    unbilled_dg_bytes += len(raw_bytes)
+                    if unbilled_dg_bytes >= BYTES_PER_AUDIO_SECOND:
+                        bill_seconds, unbilled_dg_bytes = divmod(
+                            unbilled_dg_bytes, BYTES_PER_AUDIO_SECOND
+                        )
+                        try:
+                            await consume_audio_seconds(org_id=ws_org_id, seconds=bill_seconds)
+                        except QuotaExceeded as exc:
+                            logger.warning(
+                                "[%s] Closing Deepgram stream: audio quota exceeded (org=%s)",
+                                session_id,
+                                ws_org_id,
+                            )
+                            use_deepgram = False
+                            if dg_ws:
+                                with contextlib.suppress(Exception):
+                                    await dg_ws.close()
+                                dg_ws = None
+                            with contextlib.suppress(Exception):
+                                await websocket.send_json(
+                                    {
+                                        "type": "error",
+                                        "code": "quota_exceeded",
+                                        "detail": str(exc),
+                                        "reset_at": exc.reset_at,
+                                    }
+                                )
+                            await websocket.close(code=4429)
+                            break
+
+                    try:
+                        sent = await send_to_deepgram(raw_bytes)
+                    except QuotaExceeded as exc:
+                        use_deepgram = False
+                        with contextlib.suppress(Exception):
+                            await websocket.send_json(
+                                {
+                                    "type": "error",
+                                    "code": "quota_exceeded",
+                                    "detail": str(exc),
+                                    "reset_at": exc.reset_at,
+                                }
+                            )
+                        await websocket.close(code=4429)
+                        break
+
                     if not sent:
                         use_deepgram = False
                         fallback_buffer.extend(raw_bytes)
@@ -724,10 +812,15 @@ async def audio_websocket(
     except Exception as e:
         logger.error("[%s] WebSocket error: %s", session_id, e)
     finally:
-        heartbeat_task.cancel()
+        if used_deepgram_stream and unbilled_dg_bytes > 0:
+            with contextlib.suppress(Exception):
+                await consume_audio_seconds(org_id=ws_org_id, seconds=1)
+        if heartbeat_task is not None:
+            heartbeat_task.cancel()
         if dg_receive_task:
             dg_receive_task.cancel()
         if dg_ws:
             with contextlib.suppress(Exception):
                 await dg_ws.close()
+        await release_ws_slot(identity=ws_user, backend=slot_backend)
         logger.info("[%s] WebSocket session ended (segments: %d)", session_id, segment_counter)

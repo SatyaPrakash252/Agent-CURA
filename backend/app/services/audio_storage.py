@@ -117,7 +117,9 @@ async def save_audio_to_storage(
                 if isinstance(public_url_response, str)
                 else str(public_url_response)
             )
-            logger.info("Audio uploaded to Supabase Storage: %s", file_path)
+            logger.info(
+                "Audio uploaded to Supabase Storage (bucket=%s ext=%s)", STORAGE_BUCKET, ext
+            )
         except Exception as e:
             # Fallback: save locally
             logger.warning("Supabase Storage unavailable (%s), saving locally", e)
@@ -126,7 +128,7 @@ async def save_audio_to_storage(
             with open(local_path, "wb") as f:
                 f.write(stored_data)
             file_url = f"local://{local_path}"
-            logger.info("Audio saved locally: %s", local_path)
+            logger.info("Audio saved to local fallback storage (ext=%s)", ext)
 
         # Save metadata
         await save_audio_metadata(session_id, patient_id, file_url, duration_seconds, org_id=org_id)

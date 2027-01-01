@@ -152,5 +152,28 @@ alembic -c backend/alembic.ini upgrade head
    - **Monitoring Interval:** `5 minutes`
 2. Verify in **Render Dashboard → Settings → Health Check Path** that Render points at **`/api/v1/ready`** (already updated in [render.yaml](file:///d:/Agent-CURA/render.yaml)) while UptimeRobot watches **`/api/v1/health`**.
 
+---
+
+## Phase 8 — Upstash Redis Rate Limiting & Daily Quota Guard
+
+### 1. Provision a free Upstash Redis database
+Upstash's free tier provides 1 database, 250 MB storage, and **500,000 commands/month** without a credit card (over-limit commands return errors rather than billing automatically).
+1. Sign in to **Upstash Console** (`https://console.upstash.com`).
+2. Click **Create Database**:
+   - Choose **Regional** in the region closest to your Render web service.
+   - Select the **Free** tier (ensure **$0/mo** is shown; never attach a payment method).
+3. In the database's **Details → REST API** panel, copy:
+   - `UPSTASH_REDIS_REST_URL`
+   - `UPSTASH_REDIS_REST_TOKEN`
+4. Add both variables to:
+   - **Render Dashboard → `project-cura-backend` → Environment**
+   - Your local `.env` if testing distributed limits locally (leave unset locally to use the in-memory fallback).
+
+### 2. Review Free-Tier Daily Quota Env Vars (Optional Tuning)
+Default limits in `backend/app/config.py` and `.env.example`:
+- `LLM_CALLS_PER_DAY=90` (leaves buffer under Groq Free's 100 RPD; ~30 consultations/day at 3 calls/consultation).
+- `AUDIO_MINUTES_PER_DAY=60` (hard-caps daily Deepgram streaming seconds so the \$200 signup credit cannot silently roll into paid overage).
+- `RATE_LIMIT_LOGIN_USER_PER_MIN=5`, `RATE_LIMIT_LOGIN_IP_PER_MIN=20`, `RATE_LIMIT_FINALIZE_PER_HOUR=10`, `RATE_LIMIT_TRANSCRIBE_TOKEN_PER_HOUR=10`, `RATE_LIMIT_API_USER_PER_MIN=60`, `RATE_LIMIT_API_IP_PER_MIN=120`, `WS_MAX_CONCURRENT_PER_USER=3`.
+- Inspect current UTC daily consumption as an admin at `GET /api/v1/admin/quota`.
 
 

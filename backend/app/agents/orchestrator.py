@@ -25,6 +25,13 @@ from app.core.errors import (
     classify_llm_error,
 )
 from app.llm.provider import LLMProvider, get_llm_provider
+from app.services.quota import quota_org_var
+
+try:
+    from app.core.logging import bind_log_context, reset_log_context
+except ImportError:  # Observability context optional before Phase 7 merges
+    bind_log_context = None  # type: ignore[assignment]
+    reset_log_context = None  # type: ignore[assignment]
 from app.models.schemas import (
     BillingCode,
     ClinicalIntent,
@@ -96,6 +103,44 @@ class Orchestrator:
         total_start = time.monotonic()
         segments = speaker_segments or []
         created_at = datetime.now(UTC).isoformat()
+        active_org_id = str(org_id or DEFAULT_ORG_ID)
+        quota_token = quota_org_var.set(active_org_id)
+        ctx_tokens = (
+            bind_log_context(
+                org_id=active_org_id,
+                session_id=session_id,
+            )
+            if bind_log_context is not None
+            else None
+        )
+        try:
+            return await self._run_pipeline(
+                transcript=transcript,
+                patient_id=patient_id,
+                session_id=session_id,
+                segments=segments,
+                org_id=org_id,
+                save_to_db=save_to_db,
+                total_start=total_start,
+                created_at=created_at,
+            )
+        finally:
+            if reset_log_context is not None and ctx_tokens is not None:
+                reset_log_context(ctx_tokens)
+            quota_org_var.reset(quota_token)
+
+    async def _run_pipeline(
+        self,
+        *,
+        transcript: str,
+        patient_id: str,
+        session_id: str,
+        segments: list[SpeakerSegment],
+        org_id: str,
+        save_to_db: bool,
+        total_start: float,
+        created_at: str,
+    ) -> ConsultationResult:
 
         if not transcript or not transcript.strip():
             failed_result = ConsultationResult(

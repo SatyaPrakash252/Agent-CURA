@@ -85,6 +85,10 @@ class QuotaExceeded(AppError):  # noqa: N818
     retryable = False
     http_status = 429
 
+    def __init__(self, message: str = "", *, reset_at: str = "") -> None:
+        super().__init__(message or self.code)
+        self.reset_at = reset_at
+
 
 class TranscriptionEmpty(AppError):  # noqa: N818
     """Raised when a consultation has no usable transcript."""

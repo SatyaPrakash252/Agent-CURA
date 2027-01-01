@@ -10,6 +10,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from app.config import get_settings
 from app.core.errors import AppError, LLMInvalidOutput
+from app.services.quota import consume_llm_quota, get_active_quota_org_id
 
 logger = logging.getLogger(__name__)
 
@@ -162,6 +163,8 @@ class GroqProvider:
         """Invoke Groq with system/user prompts and parse the JSON object response."""
         from langchain_core.messages import HumanMessage, SystemMessage
         from langchain_core.output_parsers import JsonOutputParser
+
+        await consume_llm_quota(org_id=get_active_quota_org_id())
 
         llm = self._llm_cache.get((model, max_tokens))
         if llm is None:
