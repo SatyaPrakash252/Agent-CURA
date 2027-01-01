@@ -27,7 +27,7 @@ In production (`APP_ENV=production`), `backend/app/config.py` refuses to start i
 
 ### 3. Apply RLS & Tenancy Migration in Supabase
 1. Open **Supabase Dashboard** → your project → **SQL Editor** → **New query**.
-2. Paste the contents of [003_tenancy_and_rls.sql](file:///d:/Agent-CURA/backend/migrations/003_tenancy_and_rls.sql) and run it.
+2. Paste the contents of [003_tenancy_and_rls.sql](../backend/migrations/003_tenancy_and_rls.sql) and run it.
 3. Verify anonymous key access is denied by running:
    ```bash
    python backend/scripts/check_rls.py
@@ -52,7 +52,7 @@ Because `WS /ws/v1/audio/{session_id}`, `GET /api/v1/transcribe/token`, and `POS
 
 ### 1. Apply Auth Hardening Migration in Supabase
 1. Open **Supabase Dashboard** → your project → **SQL Editor** → **New query**.
-2. Paste the contents of [004_auth_hardening.sql](file:///d:/Agent-CURA/backend/migrations/004_auth_hardening.sql) and run it.
+2. Paste the contents of [004_auth_hardening.sql](../backend/migrations/004_auth_hardening.sql) and run it.
    - Enforces `users.org_id NOT NULL`, adds `users.must_change_password`, and creates the `refresh_tokens` table with RLS denying `anon`/`authenticated`.
 
 ### 2. Reset legacy SHA-256 users (if your Supabase `users` table predates Phase 2)
@@ -111,7 +111,7 @@ alembic -c backend/alembic.ini upgrade head
 2. In your GitHub repository → **Settings → Secrets and variables → Actions → Repository secrets**, add:
    - `CURA_KEEPALIVE_URL` = `https://project-cura-backend.onrender.com/internal/tick`
    - `CURA_INTERNAL_TICK_SECRET` = the exact same secret you set as `INTERNAL_TICK_SECRET` in Render.
-3. Without these secrets, [keepalive.yml](file:///d:/Agent-CURA/.github/workflows/keepalive.yml) exits cleanly without failing; once set, it triggers `POST /internal/tick` every 10 minutes.
+3. Without these secrets, [keepalive.yml](../.github/workflows/keepalive.yml) exits cleanly without failing; once set, it triggers `POST /internal/tick` every 10 minutes.
 
 ---
 
@@ -122,12 +122,12 @@ alembic -c backend/alembic.ini upgrade head
 2. Click **Add branch protection rule** (or edit the existing rule) for branch name pattern `master`.
 3. Enable:
    - **Require a pull request before merging** (so nothing lands without a PR).
-   - **Require status checks to pass before merging**, and search/select the `test` status check from [ci.yml](file:///d:/Agent-CURA/.github/workflows/ci.yml) (wait for one PR CI run if it does not appear immediately in the search box).
+   - **Require status checks to pass before merging**, and search/select the `test` status check from [ci.yml](../.github/workflows/ci.yml) (wait for one PR CI run if it does not appear immediately in the search box).
    - **Require branches to be up to date before merging**.
 4. Save changes.
 
 ### 2. Verify CodeQL & Dependabot Alerts
-- On a public GitHub repository, [codeql.yml](file:///d:/Agent-CURA/.github/workflows/codeql.yml) and [dependabot.yml](file:///d:/Agent-CURA/.github/dependabot.yml) run on GitHub's free tier without billing.
+- On a public GitHub repository, [codeql.yml](../.github/workflows/codeql.yml) and [dependabot.yml](../.github/dependabot.yml) run on GitHub's free tier without billing.
 - Keep the repository **public** so GitHub Actions minutes and CodeQL/Dependabot stay within the free allowance (private repositories cap Actions at 2,000 min/month).
 - Under **Settings → Security & analysis** (or **Code security**), verify **Dependabot alerts** and **Dependabot security updates** are enabled.
 
@@ -150,7 +150,7 @@ alembic -c backend/alembic.ini upgrade head
    - **Friendly Name:** `CURA API Liveness`
    - **URL:** `https://project-cura-backend.onrender.com/api/v1/health`
    - **Monitoring Interval:** `5 minutes`
-2. Verify in **Render Dashboard → Settings → Health Check Path** that Render points at **`/api/v1/ready`** (already updated in [render.yaml](file:///d:/Agent-CURA/render.yaml)) while UptimeRobot watches **`/api/v1/health`**.
+2. Verify in **Render Dashboard → Settings → Health Check Path** that Render points at **`/api/v1/ready`** (already updated in [render.yaml](../render.yaml)) while UptimeRobot watches **`/api/v1/health`**.
 
 ---
 
