@@ -11,7 +11,7 @@ from sqlalchemy import engine_from_config, pool
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Load repo root .env only as defaults so CI/shell env vars take precedence.
 _ROOT_ENV = Path(__file__).resolve().parent.parent.parent / ".env"

@@ -17,6 +17,7 @@ from app.middleware.auth import create_access_token
 PUBLIC_ROUTES = {
     ("/", "GET"),
     ("/api/v1/health", "GET"),
+    ("/api/v1/ready", "GET"),
     ("/api/health", "GET"),
     ("/api/v1/auth/login", "POST"),
     ("/api/v1/auth/signup", "POST"),

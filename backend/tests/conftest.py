@@ -21,11 +21,18 @@ from app.core.retry import llm_circuit_breaker
 
 @pytest.fixture(autouse=True)
 def _isolate_resilience_and_worker(monkeypatch):
-    """Keep circuit breaker clean and prevent unintended background polling in unit tests."""
+    """Keep circuit breaker, metrics, readiness cache, and worker clean between tests."""
+    from app.core.metrics import reset_metrics
+    from app.main import reset_readiness_cache
+
     llm_circuit_breaker.reset()
+    reset_metrics()
+    reset_readiness_cache()
     monkeypatch.setenv("WORKER_ENABLED", "false")
     yield
     llm_circuit_breaker.reset()
+    reset_metrics()
+    reset_readiness_cache()
 
 
 @pytest.fixture(scope="session")
