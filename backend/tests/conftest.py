@@ -24,18 +24,25 @@ from app.services.quota import reset_quota_state
 
 @pytest.fixture(autouse=True)
 def _isolate_resilience_and_worker(monkeypatch):
-    """Keep circuit breaker, rate limiter, and quota state isolated from live .env Redis."""
+    """Keep circuit breaker, rate limiter, quota state, metrics, and readiness cache isolated."""
+    from app.core.metrics import reset_metrics
+    from app.main import reset_readiness_cache
+
     monkeypatch.setenv("UPSTASH_REDIS_REST_URL", "")
     monkeypatch.setenv("UPSTASH_REDIS_REST_TOKEN", "")
     get_settings.cache_clear()
     llm_circuit_breaker.reset()
     reset_rate_limiter_state()
     reset_quota_state()
+    reset_metrics()
+    reset_readiness_cache()
     monkeypatch.setenv("WORKER_ENABLED", "false")
     yield
     llm_circuit_breaker.reset()
     reset_rate_limiter_state()
     reset_quota_state()
+    reset_metrics()
+    reset_readiness_cache()
     get_settings.cache_clear()
 
 

@@ -17,6 +17,7 @@ from passlib.context import CryptContext
 from passlib.exc import UnknownHashError
 
 from app.config import DEFAULT_ORG_ID, get_settings
+from app.core.logging import bind_log_context
 from app.models.database import create_user, get_user_by_username
 
 logger = logging.getLogger(__name__)
@@ -124,6 +125,7 @@ async def get_current_user_allow_password_change(
         )
 
     resolved_org = str(user.get("org_id") or payload.get("org_id") or DEFAULT_ORG_ID)
+    bind_log_context(user_id=str(user.get("username") or username), org_id=resolved_org)
     return {
         **user,
         "org_id": resolved_org,

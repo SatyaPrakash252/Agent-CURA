@@ -12,7 +12,9 @@ import hmac
 import logging
 import time
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
+import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -25,9 +27,13 @@ from app.api.routes_patients import router as patients_router
 from app.api.ws_audio import router as ws_router
 from app.config import DEFAULT_ORG_ID, get_settings
 from app.core.errors import DatabaseUnavailable, QuotaExceeded
+from app.core.logging import configure_logging
+from app.core.metrics import snapshot_metrics
+from app.core.sentry import init_sentry
 from app.middleware import auth as auth_middleware
 from app.middleware.auth import require_role
 from app.middleware.rate_limiter import RateLimiterMiddleware
+from app.middleware.request_id import RequestIDMiddleware
 from app.models.schemas import HealthResponse
 from app.services import transcriber
 from app.services.quota import get_quota_usage
@@ -37,12 +43,31 @@ _TICK_MAX_PER_MINUTE = 6
 _TICK_WINDOW_SECONDS = 60.0
 _tick_calls: list[float] = []
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S",
-)
+_READINESS_CACHE_TTL_SECONDS = 30.0
+_readiness_cache: dict[str, object] = {"expires_at": 0.0, "status_code": 503, "payload": None}
+
+
+def reset_readiness_cache() -> None:
+    """Clear cached /api/v1/ready result (used between readiness unit tests)."""
+    _readiness_cache["expires_at"] = 0.0
+    _readiness_cache["status_code"] = 503
+    _readiness_cache["payload"] = None
+
+
+async def _check_deepgram_reachable(api_key: str) -> bool:
+    """Verify Deepgram Cloud REST API reachability within a short readiness timeout."""
+    try:
+        async with httpx.AsyncClient() as client:
+            resp = await client.get(
+                "https://api.deepgram.com/v1/projects",
+                headers={"Authorization": f"Token {api_key}"},
+                timeout=3.0,
+            )
+            return resp.status_code == 200
+    except Exception:
+        return False
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -105,6 +130,8 @@ async def lifespan(app: FastAPI):
 def create_app() -> FastAPI:
     """Create and configure the FastAPI application based on current settings."""
     settings = get_settings()
+    configure_logging(level=settings.LOG_LEVEL, service_name="cura-api")
+    init_sentry()
     is_production = settings.APP_ENV.strip().lower() == "production"
 
     application = FastAPI(
@@ -130,6 +157,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     application.add_middleware(RateLimiterMiddleware)
+    application.add_middleware(RequestIDMiddleware)
 
     @application.exception_handler(DatabaseUnavailable)
     async def database_unavailable_handler(_request: Request, _exc: DatabaseUnavailable):
@@ -171,21 +199,15 @@ def create_app() -> FastAPI:
     @application.get("/api/v1/health", response_model=HealthResponse, tags=["Health"])
     async def health_check(request: Request) -> HealthResponse:
         """
-        API health check endpoint.
-
-        Returns the status of critical subsystems:
-        - Whisper model loading status
-        - Groq API key configuration
-        - Database connection readiness
+        Lightweight liveness probe (no live DB or external network round trips).
+        For dependency readiness (Postgres, Groq, Deepgram), use GET /api/v1/ready.
         """
-        from app.models.database import is_db_ready
-
         current_settings = get_settings()
 
         groq_configured = bool(
-            current_settings.GROQ_API_KEY and len(current_settings.GROQ_API_KEY) > 0
+            current_settings.GROQ_API_KEY and len(current_settings.GROQ_API_KEY.strip()) > 0
         )
-        supabase_connected = bool(getattr(request.app.state, "db_ready", False) or is_db_ready())
+        supabase_connected = bool(getattr(request.app.state, "db_ready", False))
         deepgram_configured = bool(
             current_settings.DEEPGRAM_API_KEY and len(current_settings.DEEPGRAM_API_KEY.strip()) > 0
         )
@@ -200,6 +222,63 @@ def create_app() -> FastAPI:
             deepgram_configured=deepgram_configured,
             version="2.0.0",
         )
+
+    @application.get("/api/v1/ready", tags=["Health"])
+    async def readiness_check(request: Request) -> JSONResponse:
+        """
+        Readiness probe checking Postgres connectivity, Groq API key presence,
+        and Deepgram reachability (when configured). Cached for 30 seconds.
+        """
+        now = time.monotonic()
+        cached_payload = _readiness_cache.get("payload")
+        expires_at = float(_readiness_cache.get("expires_at") or 0.0)
+        if cached_payload is not None and now < expires_at:
+            payload = dict(cached_payload)  # type: ignore[arg-type]
+            payload["cached"] = True
+            return JSONResponse(
+                status_code=int(_readiness_cache.get("status_code") or 503),  # type: ignore[arg-type]
+                content=payload,
+            )
+
+        from app.models.database import check_db_connection
+
+        current_settings = get_settings()
+        db_ok = await check_db_connection()
+        request.app.state.db_ready = db_ok
+
+        groq_ok = bool(current_settings.GROQ_API_KEY and current_settings.GROQ_API_KEY.strip())
+        dg_key = (current_settings.DEEPGRAM_API_KEY or "").strip()
+        deepgram_reachable: bool | None = None
+        if dg_key:
+            deepgram_reachable = await _check_deepgram_reachable(dg_key)
+
+        is_ready = db_ok and groq_ok and (deepgram_reachable is not False)
+        status_code = 200 if is_ready else 503
+        payload = {
+            "status": "ready" if is_ready else "not_ready",
+            "cached": False,
+            "checked_at": datetime.now(UTC).isoformat(),
+            "checks": {
+                "database": db_ok,
+                "groq_configured": groq_ok,
+                "deepgram": (
+                    {"configured": True, "reachable": bool(deepgram_reachable)}
+                    if dg_key
+                    else {"configured": False, "reachable": None}
+                ),
+            },
+        }
+        _readiness_cache["expires_at"] = now + _READINESS_CACHE_TTL_SECONDS
+        _readiness_cache["status_code"] = status_code
+        _readiness_cache["payload"] = payload
+        return JSONResponse(status_code=status_code, content=payload)
+
+    @application.get("/api/v1/metrics", tags=["Observability"])
+    async def get_metrics(
+        _admin: dict = Depends(auth_middleware.require_role("admin")),
+    ) -> dict:
+        """Expose in-process counters and stage timing summaries (admin role only)."""
+        return snapshot_metrics()
 
     @application.get(
         "/api/health",

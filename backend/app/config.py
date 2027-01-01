@@ -41,8 +41,11 @@ def _extract_jwt_role(token: str) -> str | None:
 class Settings(BaseSettings):
     """Application settings loaded from environment variables and .env file."""
 
-    # --- Environment ---
+    # --- Environment & Observability ---
     APP_ENV: str = "development"
+    LOG_LEVEL: str = "INFO"
+    SENTRY_DSN: str = ""
+    SENTRY_TRACES_SAMPLE_RATE: float = 0.05
 
     # --- External Services ---
     GROQ_API_KEY: str

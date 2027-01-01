@@ -14,6 +14,8 @@ from fastapi.responses import JSONResponse
 
 from app.config import DEFAULT_ORG_ID, get_settings
 from app.core.errors import DatabaseUnavailable, QuotaExceeded
+from app.core.logging import bind_log_context, get_request_id
+from app.core.metrics import increment_counter
 from app.middleware.auth import get_current_user
 from app.middleware.rate_limiter import enforce_rate_limit, get_client_ip
 from app.models.database import (
@@ -46,6 +48,7 @@ async def start_consultation(
 ) -> dict:
     """Initialize a new consultation session ID."""
     session_id = request.session_id if request.session_id else str(uuid4())
+    bind_log_context(session_id=session_id)
     logger.info(
         "Starting consultation session %s for patient %s (user: %s)",
         session_id,
@@ -93,13 +96,19 @@ async def finalize_consultation(
     request_id = (
         http_request.headers.get("X-Request-ID")
         or getattr(http_request.state, "request_id", None)
+        or get_request_id()
         or str(uuid4())
+    )
+    bind_log_context(
+        request_id=request_id,
+        session_id=session_id,
+        org_id=org_id,
+        user_id=str(user.get("username") or "unknown"),
     )
 
     logger.info(
-        "Queuing consultation %s for patient %s (transcript length: %d, user: %s, org: %s, request_id: %s)",
+        "Queuing consultation %s (transcript_chars=%d, user=%s, org=%s, request_id=%s)",
         session_id,
-        request.patient_id,
         len(request.transcript),
         user.get("username", "unknown"),
         org_id,
@@ -137,20 +146,47 @@ async def finalize_consultation(
                 "session_id": session_id,
                 "patient_id": request.patient_id,
                 "org_id": org_id,
+                "request_id": request_id,
                 "transcript": request.transcript,
                 "speaker_segments": [seg.model_dump() for seg in request.speaker_segments],
                 "username": user.get("username", "unknown"),
             },
         )
+        increment_counter("consultation_jobs_total", status="queued")
         return ConsultationJobAccepted(
             job_id=queued["job_id"],
             session_id=queued["session_id"],
             status=queued["status"],
             status_url=f"/api/v1/consultation/{queued['session_id']}",
         )
-    except (HTTPException, DatabaseUnavailable, QuotaExceeded):
+    except QuotaExceeded:
+        increment_counter(
+            "consultation_jobs_total", status="enqueue_failed", reason="quota_exceeded"
+        )
+        logger.warning(
+            "Consultation finalization rejected by daily quota [request_id=%s]", request_id
+        )
+        raise
+    except DatabaseUnavailable as db_err:
+        increment_counter("consultation_jobs_total", status="enqueue_failed", reason=db_err.code)
+        logger.error("Consultation finalization DB unavailable [request_id=%s]", request_id)
+        raise
+    except HTTPException as http_err:
+        increment_counter(
+            "consultation_jobs_total",
+            status="enqueue_failed",
+            reason=f"http_{http_err.status_code}",
+        )
+        logger.warning(
+            "Consultation finalization rejected (status=%d, request_id=%s)",
+            http_err.status_code,
+            request_id,
+        )
         raise
     except Exception:
+        increment_counter(
+            "consultation_jobs_total", status="enqueue_failed", reason="internal_error"
+        )
         logger.exception("Consultation finalization enqueue failed [request_id=%s]", request_id)
         return JSONResponse(
             status_code=500,
@@ -169,6 +205,7 @@ async def get_consultation_result(
 ) -> dict:
     """Retrieve a consultation status/result by session_id within the caller's org_id."""
     org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
+    bind_log_context(session_id=session_id)
     result = await get_consultation(session_id, org_id=org_id)
     if result is None:
         raise HTTPException(
@@ -199,6 +236,7 @@ async def get_consultation_fhir(
 ) -> dict:
     """Retrieve the FHIR bundle for a consultation within the caller's org_id."""
     org_id = str(user.get("org_id") or DEFAULT_ORG_ID)
+    bind_log_context(session_id=session_id)
     result = await get_consultation(session_id, org_id=org_id)
     if result is None:
         raise HTTPException(

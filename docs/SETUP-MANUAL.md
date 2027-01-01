@@ -133,6 +133,27 @@ alembic -c backend/alembic.ini upgrade head
 
 ---
 
+## Phase 7 — Observability (Sentry Free Developer Plan & UptimeRobot)
+
+### 1. Optional Free Sentry Error Tracking (No Card Required)
+1. Create a free account at **Sentry** (`https://sentry.io`, **Developer** plan: 1 user, 5,000 errors/month hard cap, nothing billed).
+2. Create a **Python / FastAPI** project and copy its **DSN**.
+3. Open **Render Dashboard → `project-cura-backend` → Environment** and set:
+   - `SENTRY_DSN` = `<your-sentry-dsn>`
+   - `SENTRY_TRACES_SAMPLE_RATE` = `0.05`
+   - `LOG_LEVEL` = `INFO`
+4. Verify: `init_sentry()` automatically sets `send_default_pii=False` and strips clinical transcripts/SOAP fields via `before_send`. Never log raw clinical payloads.
+
+### 2. Free UptimeRobot Liveness Monitor (5-Minute Interval)
+1. Create a free monitor at **UptimeRobot** (`https://uptimerobot.com`, free plan supports 5-minute intervals):
+   - **Monitor Type:** HTTP(s)
+   - **Friendly Name:** `CURA API Liveness`
+   - **URL:** `https://project-cura-backend.onrender.com/api/v1/health`
+   - **Monitoring Interval:** `5 minutes`
+2. Verify in **Render Dashboard → Settings → Health Check Path** that Render points at **`/api/v1/ready`** (already updated in [render.yaml](file:///d:/Agent-CURA/render.yaml)) while UptimeRobot watches **`/api/v1/health`**.
+
+---
+
 ## Phase 8 — Upstash Redis Rate Limiting & Daily Quota Guard
 
 ### 1. Provision a free Upstash Redis database

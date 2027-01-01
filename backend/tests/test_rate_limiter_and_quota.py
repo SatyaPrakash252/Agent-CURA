@@ -133,7 +133,9 @@ async def test_rate_limiter_falls_back_to_memory_when_redis_raises(monkeypatch, 
     mock_http.__aexit__ = AsyncMock(return_value=False)
     mock_http.post = AsyncMock(side_effect=httpx.ConnectError("Redis unreachable"))
 
+    logging.getLogger("app.middleware.rate_limiter").disabled = False
     caplog.set_level(logging.WARNING)
+    caplog.set_level(logging.WARNING, logger="app.middleware.rate_limiter")
     with patch("app.core.redis_client.httpx.AsyncClient", return_value=mock_http):
         for idx in range(3):
             allowed, retry_after, backend = await check_rate_limit(
@@ -172,7 +174,9 @@ async def test_quota_falls_back_to_memory_when_redis_errors(monkeypatch, caplog)
     mock_http.__aexit__ = AsyncMock(return_value=False)
     mock_http.post = AsyncMock(return_value=SimpleNamespace(status_code=503, text="unavailable"))
 
+    logging.getLogger("app.services.quota").disabled = False
     caplog.set_level(logging.WARNING)
+    caplog.set_level(logging.WARNING, logger="app.services.quota")
     with patch("app.core.redis_client.httpx.AsyncClient", return_value=mock_http):
         assert await consume_llm_quota(org_id=DEFAULT_ORG_ID) == 1
         assert await consume_llm_quota(org_id=DEFAULT_ORG_ID) == 2
