@@ -1,18 +1,50 @@
 'use client';
 
-import React, { useState } from 'react';
-import { useAuth } from '../../hooks/useAuth';
-import Wordmark from '../../components/ui/Wordmark';
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import Button from '@/components/ui/Button';
+import Dialog from '@/components/ui/Dialog';
+import Field from '@/components/ui/Field';
+import StatusChip from '@/components/ui/StatusChip';
+import TextField from '@/components/ui/TextField';
+import Wordmark from '@/components/ui/Wordmark';
+import { WarningIcon } from '@/components/icons';
+import { useAuth } from '@/hooks/useAuth';
+
+const SPECIALTIES = [
+  'General Medicine',
+  'Cardiology',
+  'Pediatrics',
+  'Internal Medicine',
+  'Family Medicine',
+  'Neurology',
+  'Orthopedics',
+  'Dermatology',
+  'Emergency Medicine',
+  'Other Specialty',
+] as const;
 
 export default function LoginPage() {
-  const { login, signup, changePassword, mustChangePassword, logout } = useAuth();
+  const pathname = usePathname();
+  const router = useRouter();
+  const {
+    login,
+    signup,
+    changePassword,
+    mustChangePassword,
+    isAuthenticated,
+    logout,
+  } = useAuth();
+
   const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
 
   const [fullName, setFullName] = useState('');
-  const [expertise, setExpertise] = useState('General Medicine');
+  const [expertise, setExpertise] = useState<string>(SPECIALTIES[0]);
   const [credentials, setCredentials] = useState('');
   const [inviteCode, setInviteCode] = useState('');
 
@@ -23,12 +55,19 @@ export default function LoginPage() {
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // Redirect directly visited /login requests into /dashboard once authenticated
+  useEffect(() => {
+    if (pathname === '/login' && isAuthenticated && !mustChangePassword) {
+      router.replace('/dashboard');
+    }
+  }, [pathname, isAuthenticated, mustChangePassword, router]);
+
   const handlePasswordChangeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSuccess('');
     if (!currentPassword || !newPassword) {
-      setError('Please enter your current and new passwords');
+      setError('Enter both your current password and a new password.');
       return;
     }
     setLoading(true);
@@ -36,7 +75,7 @@ export default function LoginPage() {
     if (err) {
       setError(err);
     } else {
-      setSuccess('Password updated successfully!');
+      setSuccess('Password updated.');
     }
     setLoading(false);
   };
@@ -48,262 +87,285 @@ export default function LoginPage() {
 
     if (mode === 'login') {
       if (!username.trim() || !password.trim()) {
-        setError('Please enter both username and password');
+        setError('Enter both username and password.');
         return;
       }
       setLoading(true);
       const err = await login(username, password);
-      if (err) {
-        setError(err);
-      }
+      if (err) setError(err);
       setLoading(false);
-    } else {
-      if (!fullName.trim() || !username.trim() || !password.trim() || !credentials.trim()) {
-        setError('Please fill in all details including license credentials');
-        return;
-      }
-      setLoading(true);
-      const err = await signup(username, password, fullName, expertise, credentials, inviteCode);
-      if (err) {
-        setError(err);
-      } else {
-        setSuccess('Doctor profile registered and verified successfully!');
-        setTimeout(() => {
-          setMode('login');
-          setSuccess('');
-        }, 1500);
-      }
-      setLoading(false);
+      return;
     }
+
+    if (!fullName.trim() || !username.trim() || !password.trim() || !credentials.trim()) {
+      setError('Complete full name, username, password, and credential identifier.');
+      return;
+    }
+    setLoading(true);
+    const err = await signup(
+      username,
+      password,
+      fullName,
+      expertise,
+      credentials,
+      inviteCode
+    );
+    if (err) {
+      setError(err);
+    } else {
+      setSuccess('Clinician account registered. Sign in with your credentials.');
+      setMode('login');
+    }
+    setLoading(false);
   };
 
-  const specialties = [
-    'General Medicine',
-    'Cardiology',
-    'Pediatrics',
-    'Internal Medicine',
-    'Family Medicine',
-    'Neurology',
-    'Orthopedics',
-    'Dermatology',
-    'Emergency Medicine',
-    'Other Specialty'
-  ];
+  return (
+    <div className="min-h-screen flex flex-col bg-paper text-ink">
+      <a href="#main-content" className="skip-link">
+        Skip to sign in form
+      </a>
 
-  if (mustChangePassword) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#09090b] px-4 py-12">
-        <div className="w-full max-w-md">
-          <div className="text-center mb-8 animate-in">
-            <Wordmark className="text-h1 mb-4" />
-            <h1 className="text-2xl font-bold text-white tracking-tight">Password Update Required</h1>
-            <p className="text-[13px] text-[#52525b] mt-1.5">Replace your initial password before accessing clinical data.</p>
+      <header className="sticky top-0 z-30 h-rail border-b border-ink bg-paper">
+        <div className="max-w-container mx-auto h-full px-page flex items-center justify-between gap-4">
+          <Link href="/" aria-label="CURA home" className="inline-flex min-h-[44px] items-center">
+            <Wordmark className="text-h3" />
+          </Link>
+          <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              className="inline-flex min-h-[44px] items-center font-sans text-meta text-ink-70 hover:text-ink"
+            >
+              Overview
+            </Link>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-haspopup="dialog"
+              aria-expanded={helpOpen}
+              onClick={() => setHelpOpen(true)}
+            >
+              Help
+            </Button>
           </div>
-          <form onSubmit={handlePasswordChangeSubmit} className="space-y-4">
-            <div className="surface p-8 space-y-5 rounded-2xl border border-[#27272a]/40 bg-[#09090b]/50 backdrop-blur-md">
-              <div>
-                <label className="label mb-1.5 block">Current Password</label>
-                <input
+        </div>
+      </header>
+
+      <main
+        id="main-content"
+        className="flex-1 max-w-container mx-auto w-full px-page py-12 flex items-start justify-center"
+      >
+        <div className="w-full max-w-[480px] space-y-6">
+          <div className="space-y-2 border-b border-ink pb-4">
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="text-h1 text-ink">
+                {mustChangePassword
+                  ? 'Update initial password'
+                  : mode === 'login'
+                  ? 'Clinical sign in'
+                  : 'Register clinician profile'}
+              </h1>
+              <StatusChip
+                variant={mustChangePassword ? 'review' : 'neutral'}
+                label={mustChangePassword ? 'Requires review' : 'JWT + refresh'}
+              />
+            </div>
+            <p className="font-serif text-body text-ink-70">
+              {mustChangePassword
+                ? 'Replace the provisioned credential before opening patient consultations.'
+                : 'Authenticate to access consultation transcripts, patient directories, and FHIR export records.'}
+            </p>
+          </div>
+
+          {mustChangePassword ? (
+            <form
+              onSubmit={handlePasswordChangeSubmit}
+              className="border border-ink bg-surface p-6 space-y-4"
+            >
+              <Field label="Current password" required>
+                <TextField
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="••••••••"
                   autoComplete="current-password"
-                  className="input w-full"
-                  required
+                  placeholder="Enter current password"
                 />
-              </div>
-              <div>
-                <label className="label mb-1.5 block">New Password (max 72 bytes)</label>
-                <input
+              </Field>
+
+              <Field label="New password" hint="Maximum 72 bytes for bcrypt verification." required>
+                <TextField
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="••••••••"
                   autoComplete="new-password"
-                  className="input w-full"
-                  required
+                  placeholder="Enter new password"
                 />
+              </Field>
+
+              {error ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 border border-accent bg-paper p-3 font-sans text-meta text-accent"
+                >
+                  <WarningIcon size={16} className="shrink-0 mt-px" />
+                  <span>{error}</span>
+                </div>
+              ) : null}
+
+              {success ? (
+                <p role="status" className="border border-ink bg-paper p-3 font-mono text-meta text-ink">
+                  {success}
+                </p>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <Button type="submit" variant="primary" disabled={loading}>
+                  {loading ? 'Updating…' : 'Update password'}
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => void logout()}>
+                  Sign out
+                </Button>
               </div>
-              {error && (
-                <div className="px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20">
-                  <p className="text-[12px] text-red-400">{error}</p>
-                </div>
-              )}
-              {success && (
-                <div className="px-3.5 py-2.5 rounded-xl bg-[#10b981]/10 border border-[#10b981]/20">
-                  <p className="text-[12px] text-[#10b981]">{success}</p>
-                </div>
-              )}
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white text-[13px] font-medium disabled:opacity-50"
-              >
-                {loading ? 'Updating Password…' : 'Update Password'}
-              </button>
-              <button
-                type="button"
-                onClick={() => logout()}
-                className="w-full text-[12px] text-[#71717a] hover:text-white"
-              >
-                Sign out
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-[#09090b] px-4 py-12">
-      <div className="w-full max-w-md">
-        <div className="text-center mb-8 animate-in">
-          <Wordmark className="text-h1 mb-4" />
-          <h1 className="text-2xl font-bold text-white tracking-tight">Project Cura</h1>
-          <p className="text-[13px] text-[#52525b] mt-1.5">Agentic Clinical Documentation OS</p>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="surface p-8 space-y-5 rounded-2xl border border-[#27272a]/40 bg-[#09090b]/50 backdrop-blur-md">
-            <div className="flex items-center justify-between border-b border-[#27272a]/60 pb-3 mb-2">
-              <h2 className="text-[15px] font-semibold text-white">
-                {mode === 'login' ? 'Doctor Sign In' : 'Register New Doctor'}
-              </h2>
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-[#10b981]/10 text-[#10b981] border border-[#10b981]/20">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#10b981] animate-pulse" />
-                Secure Portal
-              </span>
-            </div>
-
-            {mode === 'signup' && (
-              <>
-                <div>
-                  <label className="label mb-1.5 block">Full Name</label>
-                  <input
-                    type="text"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="e.g. Dr. Sarah Jenkins, MD"
-                    className="input w-full"
-                    required
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="label mb-1.5 block">Medical Specialty</label>
-                    <select
-                      value={expertise}
-                      onChange={(e) => setExpertise(e.target.value)}
-                      className="input w-full bg-[#09090b] text-white border-[#27272a] focus:border-[#6366f1]"
-                    >
-                      {specialties.map((spec) => (
-                        <option key={spec} value={spec} className="bg-[#09090b]">
-                          {spec}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="label mb-1.5 block">License / NPI Number</label>
-                    <input
+            </form>
+          ) : (
+            <form onSubmit={handleSubmit} className="border border-ink bg-surface p-6 space-y-4">
+              {mode === 'signup' && (
+                <>
+                  <Field label="Full name" required>
+                    <TextField
                       type="text"
-                      value={credentials}
-                      onChange={(e) => setCredentials(e.target.value)}
-                      placeholder="e.g. NPI-8749204"
-                      className="input w-full"
-                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      autoComplete="name"
+                      placeholder="Dr. Arjun Mehta, MD"
                     />
+                  </Field>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Field label="Specialty">
+                      <select
+                        value={expertise}
+                        onChange={(e) => setExpertise(e.target.value)}
+                        className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink"
+                      >
+                        {SPECIALTIES.map((spec) => (
+                          <option key={spec} value={spec}>
+                            {spec}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+
+                    <Field label="Credential ID" required>
+                      <TextField
+                        type="text"
+                        mono
+                        value={credentials}
+                        onChange={(e) => setCredentials(e.target.value)}
+                        placeholder="REG-2041"
+                      />
+                    </Field>
                   </div>
-                </div>
 
-                <div>
-                  <label className="label mb-1.5 block">Invitation Code</label>
-                  <input
-                    type="text"
-                    value={inviteCode}
-                    onChange={(e) => setInviteCode(e.target.value)}
-                    placeholder="Required in production"
-                    className="input w-full"
-                  />
-                </div>
-              </>
-            )}
-
-            <div>
-              <label className="label mb-1.5 block">Username</label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="doctor_username"
-                autoComplete="username"
-                className="input w-full"
-                required
-              />
-            </div>
-
-            <div>
-              <label className="label mb-1.5 block">Password</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                className="input w-full"
-                required
-              />
-            </div>
-
-            {error && (
-              <div className="px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20">
-                <p className="text-[12px] text-red-400">{error}</p>
-              </div>
-            )}
-
-            {success && (
-              <div className="px-3.5 py-2.5 rounded-xl bg-[#10b981]/10 border border-[#10b981]/20">
-                <p className="text-[12px] text-[#10b981]">{success}</p>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] hover:from-[#5558e6] hover:to-[#7c4ee6] text-white text-[13px] font-medium transition-all duration-150 shadow-lg shadow-[#6366f1]/25 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {loading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  Verifying Credentials…
-                </span>
-              ) : (
-                mode === 'login' ? 'Sign in' : 'Verify & Register Doctor Profile'
+                  <Field
+                    label="Invitation code"
+                    hint="Required when the backend runs with APP_ENV=production."
+                  >
+                    <TextField
+                      type="text"
+                      mono
+                      value={inviteCode}
+                      onChange={(e) => setInviteCode(e.target.value)}
+                      placeholder="Provided by administrator"
+                    />
+                  </Field>
+                </>
               )}
-            </button>
-          </div>
 
-          <div className="flex flex-col items-center space-y-3 mt-4 text-[12px]">
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === 'login' ? 'signup' : 'login');
-                setError('');
-                setSuccess('');
-              }}
-              className="text-[#6366f1] hover:text-[#8b5cf6] font-medium transition-colors duration-150"
-            >
-              {mode === 'login'
-                ? 'Are you a new doctor? Create your credentialed profile'
-                : 'Already have a verified account? Sign In'}
-            </button>
-          </div>
-        </form>
-      </div>
+              <Field label="Username" required>
+                <TextField
+                  type="text"
+                  mono
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  autoComplete="username"
+                  placeholder="clinician_username"
+                />
+              </Field>
+
+              <Field label="Password" required>
+                <TextField
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                  placeholder="Enter password"
+                />
+              </Field>
+
+              {error ? (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 border border-accent bg-paper p-3 font-sans text-meta text-accent"
+                >
+                  <WarningIcon size={16} className="shrink-0 mt-px" />
+                  <span>{error}</span>
+                </div>
+              ) : null}
+
+              {success ? (
+                <p role="status" className="border border-ink bg-paper p-3 font-mono text-meta text-ink">
+                  {success}
+                </p>
+              ) : null}
+
+              <div className="pt-2 space-y-3">
+                <Button type="submit" variant="primary" className="w-full" disabled={loading}>
+                  {loading
+                    ? 'Verifying…'
+                    : mode === 'login'
+                    ? 'Sign in'
+                    : 'Register clinician profile'}
+                </Button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode(mode === 'login' ? 'signup' : 'login');
+                    setError('');
+                    setSuccess('');
+                  }}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center font-sans text-meta text-ink-70 hover:text-ink underline underline-offset-4"
+                >
+                  {mode === 'login'
+                    ? 'Register a new clinician profile'
+                    : 'Use an existing account to sign in'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </main>
+
+      <Dialog
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        title="Sign-in and authentication notes"
+        size="sm"
+        footer={
+          <Button variant="primary" onClick={() => setHelpOpen(false)}>
+            Close
+          </Button>
+        }
+      >
+        <div className="space-y-3 font-sans text-body text-ink-70">
+          <p>
+            Password managers and clipboard paste are supported on all password inputs. Accounts lock temporarily for 15 minutes after 5 consecutive failed logins.
+          </p>
+          <p>
+            If the backend service has been idle for 15 minutes on the free Render tier, the first login request may take 30 to 60 seconds while the container wakes.
+          </p>
+        </div>
+      </Dialog>
     </div>
   );
 }

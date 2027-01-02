@@ -354,136 +354,193 @@ export default function ConsultationPage() {
   };
 
   return (
-    <div className="animate-in">
+    <div className="space-y-6">
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
-      {/* Tab bar */}
-      <div className="flex items-center gap-1 mb-5">
-        <button onClick={() => setView('record')}
-          className={`px-3 py-1.5 rounded-md text-[13.5px] font-medium transition-colors duration-150 ${
-            view === 'record' ? 'bg-white/[0.07] text-white' : 'text-[#71717a] hover:text-white hover:bg-white/[0.03]'}`}>
-          Recording
-        </button>
-        <button onClick={() => setView('results')}
-          className={`px-3 py-1.5 rounded-md text-[13.5px] font-medium transition-colors duration-150 ${
-            view === 'results' ? 'bg-white/[0.07] text-white' : 'text-[#71717a] hover:text-white hover:bg-white/[0.03]'}`}>
-          Results {result && <span className="ml-1 text-[11.5px] text-[#34d399]">●</span>}
-        </button>
-        <div className="flex-1" />
-        {segments.length > 0 && (
-          <span className="text-[12px] text-[#52525b] font-mono mr-3">{segments.length} segments</span>
-        )}
-        {view === 'results' && result && (
-          <Button variant="primary" size="sm" onClick={handleDownloadPdf} disabled={pdfLoading}>
-            {pdfLoading ? 'Generating…' : '↓ Download PDF Report'}
-          </Button>
-        )}
+
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ink pb-4">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setView('record')}
+            className={`min-h-[44px] px-4 py-2 border font-sans text-meta font-medium transition-colors duration-state ease-ui ${
+              view === 'record'
+                ? 'border-ink bg-ink text-paper'
+                : 'border-rule bg-surface text-ink-70 hover:text-ink hover:border-ink'
+            }`}
+          >
+            Recording
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('results')}
+            className={`min-h-[44px] px-4 py-2 border font-sans text-meta font-medium transition-colors duration-state ease-ui ${
+              view === 'results'
+                ? 'border-ink bg-ink text-paper'
+                : 'border-rule bg-surface text-ink-70 hover:text-ink hover:border-ink'
+            }`}
+          >
+            Results{result ? ' (ready)' : ''}
+          </button>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {segments.length > 0 ? (
+            <span className="font-mono text-meta text-ink-70 tabular-nums">
+              {segments.length} segments
+            </span>
+          ) : null}
+          {view === 'results' && result ? (
+            <Button variant="primary" size="sm" onClick={handleDownloadPdf} disabled={pdfLoading}>
+              {pdfLoading ? 'Generating…' : 'Download PDF Report'}
+            </Button>
+          ) : null}
+        </div>
       </div>
 
-      {/* ── RECORDING VIEW ── */}
+      {/* Recording view */}
       {view === 'record' && (
-        <div className="max-w-3xl mx-auto space-y-4">
+        <div className="space-y-6">
           {/* Patient Selection & Registration Form */}
-          <div className="surface p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-white/[0.04] pb-3">
-              <span className="text-[12.5px] text-[var(--text-muted)] font-bold uppercase tracking-wider">Patient Information</span>
-              <div className="flex items-center gap-1 bg-white/[0.03] border border-white/[0.06] rounded-md p-0.5">
+          <div className="border border-ink bg-surface p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
+              <span className="font-mono text-meta font-medium text-ink">Patient information</span>
+              <div className="flex items-center border border-ink bg-paper">
                 <button
                   type="button"
-                  onClick={() => { setPatientMode('new'); setPatientId(genPatientId()); }}
+                  onClick={() => {
+                    setPatientMode('new');
+                    setPatientId(genPatientId());
+                  }}
                   disabled={isRecording}
-                  className={`px-2.5 py-1 rounded text-[11px] font-medium transition-all duration-150 ${
-                    patientMode === 'new' ? 'bg-[#6366f1] text-white shadow-sm' : 'text-[#71717a] hover:text-white'
+                  className={`min-h-[36px] px-3 py-1 font-mono text-micro transition-colors duration-state ease-ui ${
+                    patientMode === 'new' ? 'bg-ink text-paper' : 'bg-paper text-ink-70 hover:text-ink'
                   }`}
                 >
-                  New Patient
+                  New patient
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setPatientMode('select'); fetchExistingPatients(); }}
+                  onClick={() => {
+                    setPatientMode('select');
+                    fetchExistingPatients();
+                  }}
                   disabled={isRecording}
-                  className={`px-2.5 py-1 rounded text-[11px] font-medium transition-all duration-150 ${
-                    patientMode === 'select' ? 'bg-[#6366f1] text-white shadow-sm' : 'text-[#71717a] hover:text-white'
+                  className={`min-h-[36px] px-3 py-1 font-mono text-micro border-l border-ink transition-colors duration-state ease-ui ${
+                    patientMode === 'select' ? 'bg-ink text-paper' : 'bg-paper text-ink-70 hover:text-ink'
                   }`}
                 >
-                  Choose Registered
+                  Registered
                 </button>
               </div>
             </div>
 
             {patientMode === 'select' ? (
-              <div className="space-y-1.5 animate-in">
-                <label className="text-[11.5px] text-[var(--text-muted)] font-bold uppercase tracking-wider block">Select Active Patient Context</label>
+              <div className="space-y-2">
+                <label
+                  htmlFor="consult-existing-patient"
+                  className="block font-sans text-meta font-medium text-ink"
+                >
+                  Select active patient record
+                </label>
                 {existingPatients.length === 0 ? (
-                  <p className="text-[12.5px] text-[var(--text-muted)] py-1.5">No patients registered in database. Toggle &ldquo;New Patient&rdquo; above.</p>
+                  <p className="font-sans text-body text-ink-70 py-1">
+                    No patients registered yet. Switch to New patient above.
+                  </p>
                 ) : (
                   <select
+                    id="consult-existing-patient"
                     value={patientId}
                     onChange={(e) => {
                       const pid = e.target.value;
                       setPatientId(pid);
-                      const matched = existingPatients.find(p => p.patient_id === pid);
+                      const matched = existingPatients.find((p) => p.patient_id === pid);
                       if (matched) {
                         toastSuccess(`Loaded context for ${matched.name || pid}`);
                       }
                     }}
                     disabled={isRecording}
-                    className="input w-full block bg-[var(--bg-base)] border-[var(--border)]"
+                    className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink"
                   >
                     <option value="">-- Choose patient record --</option>
                     {existingPatients.map((p) => (
                       <option key={p.patient_id} value={p.patient_id}>
-                        {p.patient_id} &bull; {p.name || 'Anonymous'} &bull; {p.gender || 'Unknown'} ({p.age ? `${p.age} yrs` : 'Age N/A'})
+                        {p.patient_id} · {p.name || 'Anonymous'} · {p.gender || 'Unknown'} (
+                        {p.age ? `${p.age} yrs` : 'Age N/A'})
                       </option>
                     ))}
                   </select>
                 )}
               </div>
             ) : (
-              <div className="space-y-3.5 animate-in">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  <div>
-                    <label className="text-[11px] text-[var(--text-muted)] font-bold uppercase tracking-wider block mb-1">Patient ID *</label>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="consult-patient-id"
+                      className="block font-sans text-meta font-medium text-ink"
+                    >
+                      Patient ID
+                    </label>
                     <input
+                      id="consult-patient-id"
                       type="text"
                       value={patientId}
                       onChange={(e) => setPatientId(e.target.value)}
                       disabled={isRecording}
-                      className="input w-full bg-[var(--bg-base)]"
+                      className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-mono text-meta text-ink focus:border-ink"
                       placeholder="PAT-XXXX"
                     />
                   </div>
-                  <div>
-                    <label className="text-[11px] text-[var(--text-muted)] font-bold uppercase tracking-wider block mb-1">Full Name</label>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="consult-patient-name"
+                      className="block font-sans text-meta font-medium text-ink"
+                    >
+                      Full name
+                    </label>
                     <input
+                      id="consult-patient-name"
                       type="text"
                       value={patientName}
                       onChange={(e) => setPatientName(e.target.value)}
                       disabled={isRecording}
-                      className="input w-full bg-[var(--bg-base)]"
-                      placeholder="John Doe"
+                      className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink"
+                      placeholder="Rohan Kulkarni"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
-                  <div>
-                    <label className="text-[11px] text-[var(--text-muted)] font-bold uppercase tracking-wider block mb-1">Age</label>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="consult-patient-age"
+                      className="block font-sans text-meta font-medium text-ink"
+                    >
+                      Age
+                    </label>
                     <input
+                      id="consult-patient-age"
                       type="number"
                       value={patientAge}
                       onChange={(e) => setPatientAge(e.target.value)}
                       disabled={isRecording}
-                      className="input w-full bg-[var(--bg-base)]"
+                      className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-mono text-meta text-ink focus:border-ink"
                       placeholder="35"
                     />
                   </div>
-                  <div>
-                    <label className="text-[11px] text-[var(--text-muted)] font-bold uppercase tracking-wider block mb-1">Gender</label>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="consult-patient-gender"
+                      className="block font-sans text-meta font-medium text-ink"
+                    >
+                      Gender
+                    </label>
                     <select
+                      id="consult-patient-gender"
                       value={patientGender}
                       onChange={(e) => setPatientGender(e.target.value)}
                       disabled={isRecording}
-                      className="input w-full bg-[var(--bg-base)]"
+                      className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink"
                     >
                       <option value="Male">Male</option>
                       <option value="Female">Female</option>
@@ -491,61 +548,77 @@ export default function ConsultationPage() {
                       <option value="Unknown">Unknown</option>
                     </select>
                   </div>
-                  <div>
-                    <label className="text-[11px] text-[var(--text-muted)] font-bold uppercase tracking-wider block mb-1">Contact Details</label>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="consult-patient-contact"
+                      className="block font-sans text-meta font-medium text-ink"
+                    >
+                      Contact details
+                    </label>
                     <input
+                      id="consult-patient-contact"
                       type="text"
                       value={patientContact}
                       onChange={(e) => setPatientContact(e.target.value)}
                       disabled={isRecording}
-                      className="input w-full bg-[var(--bg-base)]"
-                      placeholder="Phone or email"
+                      className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink"
+                      placeholder="Phone or clinic email"
                     />
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-[11px] text-[var(--text-muted)] font-bold uppercase tracking-wider block mb-1">Clinical Intake Notes</label>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="consult-patient-notes"
+                    className="block font-sans text-meta font-medium text-ink"
+                  >
+                    Clinical intake notes
+                  </label>
                   <textarea
+                    id="consult-patient-notes"
                     value={patientNotes}
                     onChange={(e) => setPatientNotes(e.target.value)}
                     disabled={isRecording}
-                    className="input w-full h-14 min-h-[50px] max-h-[100px] resize-y py-2 bg-[var(--bg-base)]"
-                    placeholder="Enter basic medical complaints, symptoms, or past history..."
+                    className="w-full min-h-[64px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink resize-y"
+                    placeholder="Presenting complaints, duration, or relevant background…"
                   />
                 </div>
               </div>
             )}
 
-            {sessionId && (
-              <div className="flex items-center justify-between text-[10.5px] text-[#52525b] font-mono border-t border-white/[0.03] pt-3 mt-1">
-                <span>Intake Target: <span className="text-indigo-400 font-semibold">{patientId}</span></span>
-                <span>Active Session: <span className="text-[var(--text-secondary)]">{sessionId.slice(0, 20)}…</span></span>
+            {sessionId ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-meta text-ink-70 border-t border-rule pt-3">
+                <span>Patient: {patientId}</span>
+                <span>Session: {sessionId.slice(0, 20)}…</span>
               </div>
-            )}
+            ) : null}
           </div>
 
-          {/* Audio Recorder — REAL: connects to WebSocket, streams PCM to backend */}
-          <div className="surface p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-white/[0.04] pb-3">
+          {/* Audio Recorder container */}
+          <div className="border border-ink bg-surface p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
               <div>
-                <span className="text-[12.5px] text-[var(--text-muted)] font-bold uppercase tracking-wider block">Live Capture</span>
-                <span className="text-[11px] text-[var(--text-secondary)] mt-0.5 block">Record doctor-patient clinical session</span>
+                <h2 className="font-mono text-meta font-medium text-ink">Live capture</h2>
+                <p className="font-sans text-meta text-ink-70">
+                  Streams 16 kHz mono PCM over WebSocket to Deepgram / Whisper
+                </p>
               </div>
-              
-              {/* Force Language Selection Dropdown */}
+
               <div className="flex items-center gap-2">
-                <span className="text-[11.5px] text-[#71717a] font-medium hidden sm:inline">Locale:</span>
+                <label htmlFor="consult-language" className="font-mono text-meta text-ink-70">
+                  Language
+                </label>
                 <select
+                  id="consult-language"
                   value={activeLanguage}
                   onChange={(e) => setActiveLanguage(e.target.value)}
                   disabled={isRecording}
-                  className="input px-2.5 py-1 text-[11.5px] bg-white/[0.03] border border-white/[0.06] rounded-md focus:border-[#6366f1] transition-all cursor-pointer font-medium text-white max-w-[130px]"
+                  className="min-h-[44px] rounded-control border border-rule bg-surface px-3 py-1 font-mono text-meta text-ink focus:border-ink"
                 >
-                  <option value="auto">🌐 Auto-Detect</option>
-                  <option value="en">🇺🇸 English</option>
-                  <option value="hi">🇮🇳 Hindi (हिन्दी)</option>
-                  <option value="es">🇪🇸 Spanish</option>
+                  <option value="auto">Auto-detect</option>
+                  <option value="en">English</option>
+                  <option value="hi">Hindi (हिन्दी)</option>
+                  <option value="es">Spanish</option>
                 </select>
               </div>
             </div>
@@ -559,192 +632,171 @@ export default function ConsultationPage() {
               language={activeLanguage}
             />
 
-            {/* Active Speaker Override Toggle */}
             {isRecording && (
-              <div className="flex flex-col items-center gap-2 mt-4 pt-4 border-t border-white/[0.03] animate-in">
-                <span className="text-[10px] font-mono text-[var(--text-muted)] font-bold uppercase tracking-wider">Active Speaker Override</span>
-                <div className="flex items-center gap-1 bg-white/[0.03] border border-white/[0.06] rounded-xl p-1 backdrop-blur-md">
-                  <button
-                    type="button"
-                    onClick={() => setActiveSpeaker('auto')}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all duration-150 flex items-center gap-1.5 ${
-                      activeSpeaker === 'auto'
-                        ? 'bg-[#6366f1] text-white shadow-md'
-                        : 'text-[var(--text-secondary)] hover:text-white hover:bg-white/[0.02]'
-                    }`}
-                  >
-                    🤖 Auto-Detect
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSpeaker('Doctor')}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all duration-150 flex items-center gap-1.5 ${
-                      activeSpeaker === 'Doctor'
-                        ? 'bg-[#6366f1] text-white shadow-md'
-                        : 'text-[var(--text-secondary)] hover:text-white hover:bg-white/[0.02]'
-                    }`}
-                  >
-                    👨‍⚕️ Force Doctor
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSpeaker('Patient')}
-                    className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-all duration-150 flex items-center gap-1.5 ${
-                      activeSpeaker === 'Patient'
-                        ? 'bg-emerald-500 text-white shadow-md'
-                        : 'text-[var(--text-secondary)] hover:text-white hover:bg-white/[0.02]'
-                    }`}
-                  >
-                    🤒 Force Patient
-                  </button>
+              <div className="flex flex-col items-center gap-2 pt-4 border-t border-rule">
+                <span className="font-mono text-micro text-ink-70">Active speaker override</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {(['auto', 'Doctor', 'Patient'] as const).map((spk) => (
+                    <Button
+                      key={spk}
+                      type="button"
+                      size="sm"
+                      variant={activeSpeaker === spk ? 'primary' : 'secondary'}
+                      onClick={() => setActiveSpeaker(spk)}
+                    >
+                      {spk === 'auto' ? 'Auto-detect' : `Force ${spk}`}
+                    </Button>
+                  ))}
                 </div>
               </div>
             )}
-          </div>          {/* Speaker Labels */}
+          </div>
+
           {segments.length > 0 && <SpeakerLabels segments={segments} />}
 
-          {/* Live Transcript — shows real-time text from Deepgram */}
           {(segments.length > 0 || isRecording) && (
-            <div className="surface p-4">
-              <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                  <h3 className="label">Live Transcript</h3>
-                  {segments.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleSwapAllSpeakers}
-                      className="text-[10px] px-2 py-0.5 rounded bg-white/[0.05] border border-white/[0.1] text-[var(--text-secondary)] hover:text-white hover:bg-white/[0.1] transition-all flex items-center gap-1 font-semibold select-none"
-                      title="Swap Doctor and Patient speakers for all segments"
-                    >
-                      🔁 Swap Speakers
-                    </button>
-                  )}
+            <div className="border border-ink bg-surface p-6 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
+                <div className="flex items-center gap-3">
+                  <h2 className="font-mono text-meta font-medium text-ink">Live transcript</h2>
+                  {segments.length > 0 ? (
+                    <Button type="button" variant="secondary" size="sm" onClick={handleSwapAllSpeakers}>
+                      Swap speakers
+                    </Button>
+                  ) : null}
                 </div>
-                <span className="text-[11.5px] text-[#52525b] font-mono">{segments.length} segments</span>
+                <span className="font-mono text-meta text-ink-70 tabular-nums">
+                  {segments.length} segments
+                </span>
               </div>
-              <div ref={scrollContainerRef} className="max-h-[300px] overflow-y-auto">
-                <LiveTranscript 
-                  segments={segments} 
-                  onEdit={handleEditTranscript} 
-                  onToggleSpeaker={handleToggleSpeaker} 
+              <div ref={scrollContainerRef} className="max-h-[320px] overflow-y-auto">
+                <LiveTranscript
+                  segments={segments}
+                  onEdit={handleEditTranscript}
+                  onToggleSpeaker={handleToggleSpeaker}
                 />
               </div>
             </div>
           )}
 
-          {/* Empty state */}
           {segments.length === 0 && !isRecording && (
-            <div className="surface p-8 text-center">
-              <svg className="w-8 h-8 mx-auto mb-3 text-[#3f3f46]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-              </svg>
-              <p className="text-[14.5px] text-[#71717a] font-medium">Ready to record</p>
-              <p className="text-[12.5px] text-[#52525b] mt-1">Click the microphone button to start capturing audio.<br/>Audio is streamed in real-time to Deepgram for instant transcription.</p>
+            <div className="border border-rule bg-surface p-8 text-center space-y-1">
+              <p className="font-sans text-body text-ink font-medium">Ready to record</p>
+              <p className="font-sans text-meta text-ink-70">
+                Start recording to stream audio in real time for live diarized transcription.
+              </p>
             </div>
           )}
 
-          {/* Controls */}
-          <div className="flex items-center gap-2 surface px-4 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border border-ink bg-surface px-4 py-3">
             {!isRecording ? (
-              <Button variant="primary" size="sm" onClick={handleStart} disabled={isProcessing}>
-                <svg className="w-3.5 h-3.5 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-                </svg>
+              <Button variant="primary" onClick={handleStart} disabled={isProcessing}>
                 Start recording
               </Button>
             ) : (
-              <Button variant="danger" size="sm" onClick={handleStop}>
-                <div className="w-2.5 h-2.5 rounded-sm bg-current mr-1" />
-                Stop
+              <Button variant="danger" onClick={handleStop}>
+                Stop recording
               </Button>
             )}
-            <div className="flex-1" />
-            <Button variant="primary" size="sm" onClick={() => handleFinalize(false)}
-              disabled={segments.length === 0 || isRecording || isProcessing}>
-              {isProcessing ? 'Processing…' : 'Finalize →'}
-            </Button>
-            <Button variant="ghost" size="sm" onClick={handleClear}
-              disabled={isRecording || isProcessing}>
-              Clear
-            </Button>
+
+            <div className="flex items-center gap-2">
+              <Button
+                variant="primary"
+                onClick={() => handleFinalize(false)}
+                disabled={segments.length === 0 || isRecording || isProcessing}
+              >
+                {isProcessing ? 'Processing…' : 'Finalize'}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={handleClear}
+                disabled={isRecording || isProcessing}
+              >
+                Clear
+              </Button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* ── RESULTS VIEW ── */}
+      {/* Results view */}
       {view === 'results' && (
-        <div className="space-y-4 max-w-4xl mx-auto pb-8">
+        <div className="space-y-6 pb-8">
           {isProcessing && (
-            <div className="surface p-8 text-center">
-              <p role="status" aria-live="polite" className="font-mono text-meta text-ink-55">
+            <div className="border border-ink bg-surface p-8 text-center space-y-4">
+              <p role="status" aria-live="polite" className="font-mono text-meta text-ink">
                 Processing consultation pipeline…
               </p>
-              <div className="flex justify-center gap-5 mt-4">
+              <div className="flex flex-wrap justify-center gap-6">
                 {['Scribe', 'Auditor', 'Billing'].map((stage) => (
-                  <span key={stage} className={`text-[12px] font-medium transition-colors duration-300 ${
-                    processingStage === stage ? 'text-[#6366f1] animate-pulse' : 'text-[#3f3f46]'
-                  }`}>{stage}</span>
+                  <span
+                    key={stage}
+                    className={`font-mono text-meta ${
+                      processingStage === stage ? 'text-ink underline underline-offset-4 font-medium' : 'text-ink-55'
+                    }`}
+                  >
+                    {stage}
+                  </span>
                 ))}
               </div>
-              <p className="text-[11.5px] text-[#52525b] mt-3 font-mono">
-                Transcript → Groq LLM → SOAP Note → Clinical Audit → Billing Codes → FHIR Bundle
+              <p className="font-mono text-micro text-ink-55">
+                Transcript -&gt; SOAP Note -&gt; Clinical Audit -&gt; Billing Codes -&gt; FHIR Bundle
               </p>
             </div>
           )}
 
           {!isProcessing && !result && (
-            <div className="surface p-8 text-center">
-              <p className="text-[14.5px] text-[#71717a]">No results yet. Record a consultation and click Finalize.</p>
-              <button onClick={() => setView('record')} className="text-[13.5px] text-[#6366f1] hover:text-[#818cf8] font-medium mt-2 transition-colors">
-                ← Go to recording
-              </button>
+            <div className="border border-rule bg-surface p-8 text-center space-y-3">
+              <p className="font-sans text-body text-ink-70">
+                No finalized note yet. Record a consultation and select Finalize.
+              </p>
+              <Button variant="secondary" onClick={() => setView('record')}>
+                Go to recording
+              </Button>
             </div>
           )}
 
           {result && result.status === 'failed' && (
-            <div className="surface p-6 space-y-4 border border-red-500/20">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-[15px] font-semibold text-red-400">
-                    Consultation Note Could Not Be Generated
+            <div className="border border-accent bg-surface p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="font-sans text-h3 text-accent">
+                    Consultation note could not be generated — Requires review
                   </p>
-                  <p className="text-[13px] text-[#a1a1aa] mt-1">
+                  <p className="font-sans text-body text-ink-70">
                     {(result.failure_reason && FAILURE_REASON_MESSAGES[result.failure_reason]) ||
                       'Clinical note generation failed safely without modifying clinical data.'}
                   </p>
                 </div>
-                <Button variant="primary" size="sm" onClick={() => handleFinalize(true)} disabled={isProcessing}>
-                  Retry Finalize
+                <Button variant="primary" onClick={() => handleFinalize(true)} disabled={isProcessing}>
+                  Retry finalize
                 </Button>
               </div>
-              {result.raw_transcript && (
-                <div className="rounded-lg border border-white/[0.06] bg-black/30 p-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#71717a] mb-1.5">
-                    Preserved Raw Transcript
-                  </p>
-                  <p className="text-[12.5px] text-[#d4d4d8] whitespace-pre-wrap max-h-48 overflow-y-auto">
+              {result.raw_transcript ? (
+                <div className="border border-rule bg-paper p-4 space-y-2">
+                  <p className="font-mono text-meta font-medium text-ink">Preserved raw transcript</p>
+                  <p className="font-sans text-body text-ink-70 whitespace-pre-wrap max-h-[200px] overflow-y-auto">
                     {result.raw_transcript}
                   </p>
                 </div>
-              )}
-              <button onClick={() => setView('record')} className="text-[12.5px] text-[#6366f1] hover:text-[#818cf8] font-medium transition-colors">
-                ← Back to recording
-              </button>
+              ) : null}
+              <Button variant="secondary" onClick={() => setView('record')}>
+                Back to recording
+              </Button>
             </div>
           )}
 
           {result && result.status !== 'failed' && (
             <>
-              {/* Summary bar */}
-              <div className="surface px-5 py-4 flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <span className="text-[13.5px] text-[#a1a1aa]">Patient: <span className="text-white font-medium">{patientId}</span></span>
-                  <span className="text-[13.5px] text-[#a1a1aa]">Segments: <span className="text-white font-medium">{segments.length}</span></span>
-                  <span className="text-[13.5px] text-[#a1a1aa]">Confidence: <span className="text-[#34d399] font-medium">{result.confidence_score}%</span></span>
+              <div className="border border-ink bg-surface px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-6 font-mono text-meta text-ink">
+                  <span>Patient: {patientId}</span>
+                  <span>Segments: {segments.length}</span>
+                  <span>Score: {result.confidence_score}%</span>
                 </div>
-                <button onClick={() => setView('record')} className="text-[12.5px] text-[#6366f1] hover:text-[#818cf8] font-medium transition-colors">
-                  ← Back to recording
-                </button>
+                <Button variant="secondary" size="sm" onClick={() => setView('record')}>
+                  Back to recording
+                </Button>
               </div>
 
               <SOAPNote soap={result.soap} confidenceScore={result.confidence_score} isLoading={false} />
@@ -752,14 +804,15 @@ export default function ConsultationPage() {
               <BillingCodes codes={result.billing_codes || []} />
               <FHIRActions sessionId={sessionId} intents={result.intents || []} fhirBundle={result.fhir_bundle} />
 
-              {/* PDF Download */}
-              <div className="surface p-5 flex items-center justify-between">
-                <div>
-                  <p className="text-[14.5px] font-medium text-white">Clinical Report</p>
-                  <p className="text-[12.5px] text-[#71717a] mt-0.5">Download complete consultation report with diagnosis, prescription & billing</p>
+              <div className="border border-ink bg-surface p-6 flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <p className="font-sans text-h3 text-ink">Clinical report</p>
+                  <p className="font-sans text-meta text-ink-70">
+                    Export SOAP note, ICD-10 candidates, and structured summary to PDF
+                  </p>
                 </div>
-                <Button variant="primary" size="md" onClick={handleDownloadPdf} disabled={pdfLoading}>
-                  {pdfLoading ? 'Generating…' : '↓ Download PDF'}
+                <Button variant="primary" onClick={handleDownloadPdf} disabled={pdfLoading}>
+                  {pdfLoading ? 'Generating…' : 'Download PDF'}
                 </Button>
               </div>
             </>
