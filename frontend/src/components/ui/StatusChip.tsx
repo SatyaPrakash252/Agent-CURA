@@ -61,7 +61,7 @@ export function StatusChip({
       {kind === 'active' ? (
         <span
           aria-hidden="true"
-          className={`inline-block w-1.5 h-1.5 bg-paper ${livePulse ? 'cura-live-dot' : ''}`.trim()}
+          className={`inline-block w-1 h-1 bg-paper ${livePulse ? 'cura-live-dot' : ''}`.trim()}
         />
       ) : null}
       <span>{label}</span>

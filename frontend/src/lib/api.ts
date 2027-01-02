@@ -129,7 +129,7 @@ export async function getPatientHistory(
   patientId: string
 ): Promise<ConsultationResult[]> {
   return fetchApi<ConsultationResult[]>(
-    `/api/patients/${patientId}/consultations`
+    `/api/patients/${encodeURIComponent(patientId)}/history`
   );
 }
 

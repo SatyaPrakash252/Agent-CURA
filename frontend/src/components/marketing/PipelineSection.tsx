@@ -9,30 +9,36 @@ import Table, {
   TableRow,
 } from '@/components/ui/Table';
 
+const MAX_STAGE_LATENCY_MS = 1360;
+
 const PIPELINE_ROWS = [
   {
     agent: 'Diarizer Refiner',
     model: 'openai/gpt-oss-20b',
     role: 'Relabels speaker turns when Whisper fallback runs; bypassed when Deepgram is active',
     latencyMs: 'Bypassed',
+    numericMs: 0,
   },
   {
     agent: 'Scribe',
     model: 'openai/gpt-oss-120b',
     role: 'Drafts Subjective, Objective, Assessment and Plan text; returns null note on vendor failure',
     latencyMs: '688',
+    numericMs: 688,
   },
   {
     agent: 'Auditor',
     model: 'openai/gpt-oss-20b',
     role: 'Verifies statements against transcript text and surfaces unsupported or contradictory items',
     latencyMs: '953',
+    numericMs: 953,
   },
   {
     agent: 'Billing',
     model: 'openai/gpt-oss-20b',
     role: 'Extracts clinical intents and checks codes against 100 local ICD-10-CM entries',
     latencyMs: '1,360',
+    numericMs: 1360,
   },
 ];
 
@@ -66,18 +72,42 @@ export function PipelineSection() {
             </TableRow>
           </TableHead>
           <TableBody>
-            {PIPELINE_ROWS.map((row) => (
-              <TableRow key={row.agent}>
-                <TableCell className="font-medium text-ink whitespace-nowrap">
-                  {row.agent}
-                </TableCell>
-                <TableCell mono className="whitespace-nowrap">
-                  {row.model}
-                </TableCell>
-                <TableCell className="text-ink-70 min-w-[220px]">{row.role}</TableCell>
-                <TableCell numeric>{row.latencyMs}</TableCell>
-              </TableRow>
-            ))}
+            {PIPELINE_ROWS.map((row) => {
+              const barPct =
+                row.numericMs > 0
+                  ? Math.round((row.numericMs / MAX_STAGE_LATENCY_MS) * 100)
+                  : 0;
+              return (
+                <TableRow key={row.agent}>
+                  <TableCell className="font-medium text-ink whitespace-nowrap">
+                    {row.agent}
+                  </TableCell>
+                  <TableCell mono className="whitespace-nowrap">
+                    {row.model}
+                  </TableCell>
+                  <TableCell className="text-ink-70 min-w-[220px]">{row.role}</TableCell>
+                  <TableCell numeric>
+                    <div className="inline-flex items-center justify-end gap-3 w-full">
+                      {barPct > 0 ? (
+                        <span
+                          aria-hidden="true"
+                          className="hidden sm:block w-24 h-[6px] border border-rule bg-paper overflow-hidden shrink-0"
+                        >
+                          <span
+                            data-testid={`pipeline-bar-${row.agent.toLowerCase()}`}
+                            className="cura-pipeline-bar-fill block h-full bg-ink"
+                            style={{ width: `${barPct}%` }}
+                          />
+                        </span>
+                      ) : null}
+                      <span className="min-w-[56px] text-right font-mono tabular-nums">
+                        {row.latencyMs}
+                      </span>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
 

@@ -1,5 +1,7 @@
+import React from 'react';
 import type { Metadata, Viewport } from 'next';
 import { IBM_Plex_Mono, Instrument_Sans, Source_Serif_4 } from 'next/font/google';
+import ViewTransitionController from '@/components/layout/ViewTransitionController';
 import './globals.css';
 
 const instrumentSans = Instrument_Sans({
@@ -53,6 +55,7 @@ export default function RootLayout({
         <a href="#main-content" className="skip-link">
           Skip to content
         </a>
+        <ViewTransitionController />
         {children}
       </body>
     </html>

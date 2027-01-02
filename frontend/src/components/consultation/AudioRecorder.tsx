@@ -1,12 +1,23 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useWebSocket } from '../../hooks/useWebSocket';
-import { useAudioRecorder } from '../../hooks/useAudioRecorder';
-import type { TranscriptChunk } from '../../types';
-import { API_BASE_URL } from '../../lib/constants';
-import { authFetch } from '../../lib/authClient';
-import ClinicalAgentOrb from './ClinicalAgentOrb';
+import Button from '@/components/ui/Button';
+import Meter from '@/components/ui/Meter';
+import StatusChip from '@/components/ui/StatusChip';
+import { MicIcon, WarningIcon } from '@/components/icons';
+import { useAudioRecorder } from '@/hooks/useAudioRecorder';
+import { useWebSocket } from '@/hooks/useWebSocket';
+import { authFetch } from '@/lib/authClient';
+import { API_BASE_URL } from '@/lib/constants';
+import type { TranscriptChunk } from '@/types';
+
+export interface RecorderTelemetry {
+  wsStatus: string;
+  sttEngine: string;
+  elapsedSeconds: number;
+  permissionState: string;
+  uploadState: 'idle' | 'uploading' | 'uploaded' | 'error';
+}
 
 interface AudioRecorderProps {
   sessionId: string;
@@ -15,23 +26,53 @@ interface AudioRecorderProps {
   isRecording: boolean;
   onToggleRecording: () => void;
   language?: string;
+  disabled?: boolean;
+  onTelemetryChange?: (telemetry: RecorderTelemetry) => void;
 }
 
-export default function AudioRecorder({ sessionId, patientId, onTranscriptChunk, isRecording, onToggleRecording, language }: AudioRecorderProps) {
+function formatDuration(totalSeconds: number): string {
+  const mins = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
+  const secs = (totalSeconds % 60).toString().padStart(2, '0');
+  return `${mins}:${secs}`;
+}
+
+export default function AudioRecorder({
+  sessionId,
+  patientId,
+  onTranscriptChunk,
+  isRecording,
+  onToggleRecording,
+  language,
+  disabled = false,
+  onTelemetryChange,
+}: AudioRecorderProps) {
   const { status, sttEngine, sendAudio, sendControl, connect, disconnect } = useWebSocket({
-    sessionId: sessionId,
-    onTranscriptChunk: onTranscriptChunk,
-    language: language,
+    sessionId,
+    onTranscriptChunk,
+    language,
   });
 
-  const onChunk = useCallback((d: ArrayBuffer) => { if (status === 'connected') sendAudio(d); }, [status, sendAudio]);
-  const { startRecording, stopRecording, waveformData, error, permissionState } = useAudioRecorder({ sendAudio: onChunk });
+  const onChunk = useCallback(
+    (d: ArrayBuffer) => {
+      if (status === 'connected') sendAudio(d);
+    },
+    [status, sendAudio]
+  );
+
+  const { startRecording, stopRecording, waveformData, error, permissionState } =
+    useAudioRecorder({ sendAudio: onChunk });
+
+  const [elapsed, setElapsed] = useState(0);
+  const [uploadState, setUploadState] = useState<'idle' | 'uploading' | 'uploaded' | 'error'>(
+    'idle'
+  );
+  const [uploadNote, setUploadNote] = useState('');
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     if (isRecording && sessionId) {
       connect();
     } else {
-      // Delay disconnect slightly to allow the stop packet to transmit & backend to save audio
       const timer = setTimeout(() => {
         disconnect();
       }, 1000);
@@ -39,130 +80,148 @@ export default function AudioRecorder({ sessionId, patientId, onTranscriptChunk,
     }
   }, [isRecording, sessionId, connect, disconnect]);
 
-  const [elapsed, setElapsed] = useState(0);
-  const timer = useRef<ReturnType<typeof setInterval>>();
-
   useEffect(() => {
     if (isRecording) {
       setElapsed(0);
-      timer.current = setInterval(() => setElapsed(p => p + 1), 1000);
-    } else if (timer.current) clearInterval(timer.current);
-    return () => { if (timer.current) clearInterval(timer.current); };
+      setUploadState('idle');
+      setUploadNote('');
+      timerRef.current = setInterval(() => setElapsed((prev) => prev + 1), 1000);
+    } else if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
   }, [isRecording]);
 
-  const toggle = async () => {
+  useEffect(() => {
+    onTelemetryChange?.({
+      wsStatus: status,
+      sttEngine,
+      elapsedSeconds: elapsed,
+      permissionState,
+      uploadState,
+    });
+  }, [status, sttEngine, elapsed, permissionState, uploadState, onTelemetryChange]);
+
+  const handleToggle = async () => {
     if (!isRecording) {
       await startRecording();
       onToggleRecording();
-    } else {
-      // 1. Tell backend to stop and save the audio recording to storage
-      if (status === 'connected') {
-        sendControl('stop', { patient_id: patientId });
+      return;
+    }
+
+    if (status === 'connected') {
+      sendControl('stop', { patient_id: patientId });
+    }
+    const audioBlob = stopRecording();
+    onToggleRecording();
+
+    if (audioBlob && audioBlob.size > 0 && sessionId && sessionId !== 'pending') {
+      setUploadState('uploading');
+      setUploadNote('Uploading consultation WAV…');
+      try {
+        const formData = new FormData();
+        formData.append('file', audioBlob, 'consultation.wav');
+        formData.append('patient_id', patientId);
+        const uploadResp = await authFetch(
+          `${API_BASE_URL}/api/v1/transcribe/upload-audio/${sessionId}`,
+          { method: 'POST', body: formData }
+        );
+        if (uploadResp.ok) {
+          setUploadState('uploaded');
+          setUploadNote(`Audio uploaded (${Math.round(audioBlob.size / 1024)} KB)`);
+        } else {
+          setUploadState('error');
+          setUploadNote(`Audio upload rejected (${uploadResp.status})`);
+        }
+      } catch {
+        setUploadState('error');
+        setUploadNote('Audio upload failed; live transcript preserved.');
       }
-      // 2. Stop local capture and retrieve compiled audio Blob
-      const audioBlob = stopRecording();
-
-      // 3. Asynchronously upload the audio Blob to the backend REST endpoint for storage persistence
-      if (audioBlob && audioBlob.size > 0) {
-        (async () => {
-          try {
-            const formData = new FormData();
-            formData.append("file", audioBlob, "consultation.wav");
-            formData.append("patient_id", patientId);
-
-            const uploadUrl = `${API_BASE_URL}/api/v1/transcribe/upload-audio/${sessionId}`;
-            console.log(`Uploading accumulated audio recording to: ${uploadUrl} (${audioBlob.size} bytes)...`);
-            const uploadResp = await authFetch(uploadUrl, {
-              method: "POST",
-              body: formData,
-            });
-            if (uploadResp.ok) {
-              console.log("Audio recording successfully uploaded to backend storage!");
-            } else {
-              console.error("Backend rejected audio upload:", await uploadResp.text());
-            }
-          } catch (uploadErr) {
-            console.error("Failed to upload local audio recording:", uploadErr);
-          }
-        })();
-      }
-
-      // 4. Toggle state
-      onToggleRecording();
     }
   };
 
-  // Determine STT engine display
-  const sttDisplay = sttEngine === 'reconnecting' ? 'RECONNECTING' : sttEngine?.toUpperCase() || 'DEEPGRAM';
-  const sttColor = sttEngine === 'reconnecting' ? 'text-amber-400' : sttEngine === 'whisper' ? 'text-orange-400' : 'text-[#10b981]';
+  const sttLabel =
+    sttEngine === 'reconnecting'
+      ? 'Reconnecting'
+      : sttEngine === 'whisper'
+      ? 'Whisper fallback'
+      : 'Deepgram Nova';
+
+  const statusChip = isRecording
+    ? sttEngine === 'reconnecting'
+      ? { variant: 'review' as const, label: 'Reconnecting STT · Requires review', pulse: false }
+      : { variant: 'active' as const, label: 'Recording · transcribing', pulse: false }
+    : error || uploadState === 'error'
+    ? { variant: 'review' as const, label: 'Audio warning · Requires review', pulse: false }
+    : { variant: 'neutral' as const, label: 'Standby · ready', pulse: false };
 
   return (
-    <div className="space-y-5 animate-in">
-      {/* Scribe AI Agent Holographic Portal (Canvas & SVG Visualizer) */}
-      <ClinicalAgentOrb
-        data={waveformData}
-        active={isRecording}
-        elapsed={elapsed}
-        language={language || 'auto'}
-      />
-
-      {/* Primary Recording Console Button */}
-      <div className="flex flex-col items-center justify-center gap-2">
-        <button
-          onClick={toggle}
-          className={`w-14 h-14 rounded-full flex items-center justify-center transition-all duration-300 shadow-lg ${
-            isRecording
-              ? 'bg-red-500/20 border-2 border-red-500/50 text-red-400 hover:bg-red-500/30 shadow-red-500/10 scale-105 animate-pulse'
-              : 'bg-gradient-to-r from-[#6366f1] to-[#8b5cf6] text-white hover:from-[#5558e6] hover:to-[#7c4ee6] shadow-indigo-500/20 hover:scale-105'
-          }`}
-          title={isRecording ? "Stop Consultation Recording" : "Initiate Clinical Scribe"}
-        >
-          {isRecording ? (
-            <div className="w-4 h-4 rounded-sm bg-current" />
-          ) : (
-            <svg className="w-6 h-6 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-            </svg>
-          )}
-        </button>
-        <span className="text-[11px] font-mono tracking-wider text-[var(--text-muted)] font-bold uppercase mt-1">
-          {isRecording ? "CAPTURE IN PROGRESS" : "STANDBY · READY"}
-        </span>
-      </div>
-
-      {/* STT Reconnection Banner */}
-      {isRecording && sttEngine === 'reconnecting' && (
-        <div className="flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 animate-pulse">
-          <svg className="w-4 h-4 text-amber-400 animate-spin" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-          </svg>
-          <span className="text-[11px] font-mono text-amber-400 font-semibold">Reconnecting to STT engine… Transcription will resume automatically.</span>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border border-rule bg-paper p-4">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
+          <StatusChip
+            variant={statusChip.variant}
+            livePulse={statusChip.pulse}
+            label={statusChip.label}
+          />
+          <time
+            dateTime={`PT${elapsed}S`}
+            className="font-mono text-h3 text-ink tabular-nums"
+          >
+            {formatDuration(elapsed)}
+          </time>
         </div>
-      )}
 
-      {/* Hardware / Network Telemetry indicators */}
-      <div className="flex items-center justify-center gap-4 text-[10.5px] font-mono text-[var(--text-dim)] border-t border-[var(--border)] pt-3.5">
-        <span className="flex items-center gap-1.5">
-          <span className={`w-1.5 h-1.5 rounded-full ${permissionState === 'granted' ? 'bg-[#10b981]' : 'bg-red-500'}`} />
-          MIC: {permissionState === 'granted' ? 'CONNECTED' : permissionState.toUpperCase()}
-        </span>
-        <span className="text-zinc-800">•</span>
-        <span className="flex items-center gap-1.5">
-          <span className={`w-1.5 h-1.5 rounded-full ${status === 'connected' ? 'bg-[#10b981] animate-pulse' : status === 'reconnecting' ? 'bg-amber-400 animate-pulse' : 'bg-zinc-600'}`} />
-          WS: {status.toUpperCase()}
-        </span>
-        <span className="text-zinc-800">•</span>
-        <span className={`flex items-center gap-1.5 ${sttColor}`}>
-          <span className={`w-1.5 h-1.5 rounded-full ${sttEngine === 'reconnecting' ? 'bg-amber-400 animate-pulse' : sttEngine === 'whisper' ? 'bg-orange-400' : 'bg-[#10b981]'}`} />
-          STT: {sttDisplay}
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <Meter
+            levels={waveformData}
+            active={isRecording}
+            label="Microphone input level"
+          />
+          <Button
+            variant={isRecording ? 'secondary' : 'primary'}
+            onClick={() => void handleToggle()}
+            disabled={disabled && !isRecording}
+          >
+            <MicIcon size={16} />
+            <span>{isRecording ? 'Stop recording' : 'Start recording'}</span>
+          </Button>
+        </div>
       </div>
 
-      {error && (
-        <p className="text-[12px] text-red-400 text-center px-4 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20">{error}</p>
-      )}
+      {/* Reconnecting alert */}
+      {isRecording && sttEngine === 'reconnecting' ? (
+        <div
+          role="status"
+          className="flex items-start gap-2 border border-accent bg-surface px-3 py-2 font-mono text-meta text-accent"
+        >
+          <WarningIcon size={16} className="shrink-0 mt-px" />
+          <span>STT stream reconnecting — audio capture continues locally.</span>
+        </div>
+      ) : null}
+
+      {/* Telemetry footer */}
+      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-micro text-ink-70">
+        <div className="flex flex-wrap items-center gap-4">
+          <span>MIC: {permissionState === 'granted' ? 'granted' : permissionState}</span>
+          <span>WS: {status}</span>
+          <span>STT: {sttLabel}</span>
+        </div>
+        {uploadNote ? <span>{uploadNote}</span> : null}
+      </div>
+
+      {error ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2 border border-accent bg-surface p-3 font-sans text-meta text-accent"
+        >
+          <WarningIcon size={16} className="shrink-0 mt-px" />
+          <span>{error}</span>
+        </div>
+      ) : null}
     </div>
   );
 }
-

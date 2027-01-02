@@ -2,112 +2,285 @@
 
 import React, { useEffect, useState } from 'react';
 import PatientList from '@/components/patients/PatientList';
-import Dialog from '@/components/ui/Dialog';
 import Button from '@/components/ui/Button';
+import Dialog from '@/components/ui/Dialog';
+import Field from '@/components/ui/Field';
 import StatusChip from '@/components/ui/StatusChip';
-import { API_V1 } from '@/lib/constants';
+import TextField from '@/components/ui/TextField';
+import { WarningIcon } from '@/components/icons';
 import { authFetch } from '@/lib/authClient';
-import type { PatientResponse, ConsultationResult } from '@/types';
+import { API_V1 } from '@/lib/constants';
+import type { ConsultationResult, PatientResponse } from '@/types';
+
+interface HistoryEntry extends Partial<ConsultationResult> {
+  soap_assessment?: string;
+  soap_plan?: string;
+}
 
 export default function PatientsPage() {
   const [patients, setPatients] = useState<PatientResponse[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
+
   const [showModal, setShowModal] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [form, setForm] = useState({
+    patient_id: '',
+    name: '',
+    age: '',
+    gender: '',
+    contact: '',
+    notes: '',
+  });
+
   const [selectedPatient, setSelectedPatient] = useState<PatientResponse | null>(null);
-  const [history, setHistory] = useState<ConsultationResult[]>([]);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [form, setForm] = useState({ patient_id: '', name: '', age: '', gender: '', contact: '', notes: '' });
 
   const fetchPatients = async (search = '') => {
     setLoading(true);
+    setFetchError('');
     try {
-      const res = await authFetch(`${API_V1}/patients?search=${encodeURIComponent(search)}&limit=50`);
-      if (res.ok) setPatients(await res.json());
-    } catch {}
-    setLoading(false);
+      const res = await authFetch(
+        `${API_V1}/patients/?search=${encodeURIComponent(search)}&limit=50`
+      );
+      if (res.ok) {
+        setPatients((await res.json()) as PatientResponse[]);
+      } else {
+        setFetchError(`Failed to load patient directory (${res.status}).`);
+      }
+    } catch {
+      setFetchError('Network error while loading patients.');
+    } finally {
+      setLoading(false);
+    }
   };
 
-  useEffect(() => { fetchPatients(); }, []);
+  useEffect(() => {
+    void fetchPatients();
+  }, []);
 
-  const handleAdd = async () => {
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.patient_id.trim()) {
+      setSubmitError('Patient ID is required.');
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError('');
     try {
       const res = await authFetch(`${API_V1}/patients/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, age: form.age ? parseInt(form.age) : null }),
+        body: JSON.stringify({
+          ...form,
+          patient_id: form.patient_id.trim(),
+          age: form.age ? parseInt(form.age, 10) : null,
+        }),
       });
-      if (res.ok) { setShowModal(false); setForm({ patient_id: '', name: '', age: '', gender: '', contact: '', notes: '' }); fetchPatients(); }
-    } catch (err) { console.error(err); }
+      if (res.ok) {
+        setShowModal(false);
+        setForm({ patient_id: '', name: '', age: '', gender: '', contact: '', notes: '' });
+        void fetchPatients();
+      } else {
+        const body = await res.json().catch(() => ({ detail: 'Failed to create patient.' }));
+        setSubmitError(body.detail || `Error ${res.status}`);
+      }
+    } catch {
+      setSubmitError('Network error while saving patient.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleSelectPatient = async (patient: PatientResponse) => {
     setSelectedPatient(patient);
     setHistoryLoading(true);
     try {
-      const res = await authFetch(`${API_V1}/patients/${patient.patient_id}/history`);
-      if (res.ok) setHistory(await res.json());
+      const res = await authFetch(
+        `${API_V1}/patients/${encodeURIComponent(patient.patient_id)}/history`
+      );
+      if (res.ok) {
+        const list = await res.json();
+        setHistory(Array.isArray(list) ? list : []);
+      } else {
+        setHistory([]);
+      }
+    } catch {
+      setHistory([]);
+    } finally {
+      setHistoryLoading(false);
     }
-    catch { setHistory([]); }
-    setHistoryLoading(false);
   };
 
   return (
-    <div className="space-y-5 animate-in">
-      <PatientList patients={patients} isLoading={loading} onSearch={(q) => fetchPatients(q)} onAddNew={() => setShowModal(true)} onSelectPatient={handleSelectPatient} />
+    <div className="space-y-8">
+      <div className="border-b border-ink pb-4 space-y-2">
+        <h1 className="text-h1 text-ink">Patients</h1>
+        <p className="font-serif text-body text-ink-70">
+          Directory of synthetic or registered patients scoped to the authenticated organization. Select a row to inspect consultation history.
+        </p>
+      </div>
+
+      {fetchError ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2 border border-accent bg-surface p-4 font-sans text-meta text-accent"
+        >
+          <WarningIcon size={16} />
+          <span>{fetchError}</span>
+        </div>
+      ) : null}
+
+      <PatientList
+        patients={patients}
+        isLoading={loading}
+        onSearch={(q) => void fetchPatients(q)}
+        onAddNew={() => {
+          setSubmitError('');
+          setShowModal(true);
+        }}
+        onSelectPatient={(p) => void handleSelectPatient(p)}
+        selectedPatientId={selectedPatient?.patient_id}
+      />
 
       {selectedPatient && (
-        <div className="surface p-5">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2">
-              <p className="text-[14.5px] font-medium text-white">History: {selectedPatient.name || selectedPatient.patient_id}</p>
+        <section
+          aria-labelledby="selected-patient-history"
+          className="border-t border-b border-ink bg-surface p-6 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 id="selected-patient-history" className="text-h2 text-ink">
+                {selectedPatient.name || selectedPatient.patient_id}
+              </h2>
               <StatusChip variant="neutral" label={selectedPatient.patient_id} />
             </div>
-            <button onClick={() => setSelectedPatient(null)} className="text-[#52525b] hover:text-white transition-colors">
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
-            </button>
+            <Button variant="ghost" size="sm" onClick={() => setSelectedPatient(null)}>
+              Close history
+            </Button>
           </div>
+
           {historyLoading ? (
-            <p className="text-[13.5px] text-[#71717a] py-4 text-center">Loading…</p>
+            <p role="status" className="py-4 font-mono text-meta text-ink-55">
+              Loading consultation history…
+            </p>
           ) : history.length === 0 ? (
-            <p className="text-[13.5px] text-[#71717a] py-4 text-center">No consultations found</p>
+            <p className="py-4 font-sans text-body text-ink-70">
+              No consultations recorded for {selectedPatient.patient_id}.
+            </p>
           ) : (
-            <div className="space-y-2">
-              {history.map((c: any, i: number) => (
-                <div key={i} className="p-3 rounded-md bg-[var(--bg-base)] border border-[var(--border)] space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] text-[#52525b] font-mono">{(c.created_at || '—').slice(0, 16).replace('T', ' ')}</span>
-                    <StatusChip variant={c.confidence_score >= 80 ? 'ok' : 'review'} label={`${c.confidence_score || 0}%`} />
+            <div className="divide-y divide-rule border-t border-b border-rule">
+              {history.map((c, i) => {
+                const score = c.confidence_score ?? 0;
+                return (
+                  <div key={c.session_id || i} className="py-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono text-meta text-ink-70 tabular-nums">
+                        {(c.created_at || '—').slice(0, 16).replace('T', ' ')}
+                      </span>
+                      <StatusChip
+                        variant={score >= 80 ? 'ok' : 'review'}
+                        label={score >= 80 ? `${score}%` : `${score}% · Requires review`}
+                      />
+                    </div>
+                    <p className="font-sans text-body text-ink">
+                      <span className="font-medium">Assessment: </span>
+                      <span className="text-ink-70">
+                        {c.soap_assessment || c.soap?.assessment || '—'}
+                      </span>
+                    </p>
+                    <p className="font-sans text-body text-ink">
+                      <span className="font-medium">Plan: </span>
+                      <span className="text-ink-70">{c.soap_plan || c.soap?.plan || '—'}</span>
+                    </p>
                   </div>
-                  <p className="text-[13.5px] text-[#a1a1aa]"><span className="text-white font-medium">Assessment:</span> {c.soap_assessment || c.soap?.assessment || '—'}</p>
-                  <p className="text-[13.5px] text-[#a1a1aa]"><span className="text-white font-medium">Plan:</span> {c.soap_plan || c.soap?.plan || '—'}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
-        </div>
+        </section>
       )}
 
-      <Dialog isOpen={showModal} onClose={() => setShowModal(false)} title="Add patient" size="md"
-        footer={<><Button variant="ghost" onClick={() => setShowModal(false)}>Cancel</Button><Button variant="primary" onClick={handleAdd} disabled={!form.patient_id}>Create</Button></>}
+      <Dialog
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        title="Register patient"
+        description="Use synthetic or de-identified identifiers in demo environments."
+        size="md"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setShowModal(false)} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button type="submit" form="add-patient-form" variant="primary" disabled={!form.patient_id.trim() || submitting}>
+              {submitting ? 'Saving…' : 'Create record'}
+            </Button>
+          </>
+        }
       >
-        <div className="space-y-3">
-          {[
-            { key: 'patient_id', label: 'Patient ID *', ph: 'PAT-XXXX' },
-            { key: 'name', label: 'Full name', ph: 'John Doe' },
-            { key: 'age', label: 'Age', ph: '25', type: 'number' },
-            { key: 'gender', label: 'Gender', ph: 'Male / Female / Other' },
-            { key: 'contact', label: 'Contact', ph: 'Phone or email' },
-            { key: 'notes', label: 'Notes', ph: 'Additional notes…' },
-          ].map((f) => (
-            <div key={f.key}>
-              <label className="text-[12.5px] text-[#71717a] font-medium mb-1 block">{f.label}</label>
-              <input type={f.type || 'text'} placeholder={f.ph}
-                value={form[f.key as keyof typeof form]}
-                onChange={(e) => setForm((p) => ({ ...p, [f.key]: e.target.value }))}
-                className="input" />
-            </div>
-          ))}
-        </div>
+        <form id="add-patient-form" onSubmit={handleAdd} className="space-y-4">
+          <Field label="Patient ID" required>
+            <TextField
+              mono
+              value={form.patient_id}
+              onChange={(e) => setForm((p) => ({ ...p, patient_id: e.target.value }))}
+              placeholder="PAT-1001"
+            />
+          </Field>
+
+          <Field label="Full name">
+            <TextField
+              value={form.name}
+              onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+              placeholder="Rohan Kulkarni"
+            />
+          </Field>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <Field label="Age">
+              <TextField
+                type="number"
+                mono
+                value={form.age}
+                onChange={(e) => setForm((p) => ({ ...p, age: e.target.value }))}
+                placeholder="34"
+              />
+            </Field>
+            <Field label="Gender">
+              <TextField
+                value={form.gender}
+                onChange={(e) => setForm((p) => ({ ...p, gender: e.target.value }))}
+                placeholder="Male / Female / Other"
+              />
+            </Field>
+          </div>
+
+          <Field label="Contact">
+            <TextField
+              value={form.contact}
+              onChange={(e) => setForm((p) => ({ ...p, contact: e.target.value }))}
+              placeholder="Phone or clinic extension"
+            />
+          </Field>
+
+          <Field label="Clinical notes">
+            <TextField
+              multiline
+              rows={2}
+              value={form.notes}
+              onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
+              placeholder="Baseline summary notes…"
+            />
+          </Field>
+
+          {submitError ? (
+            <p role="alert" className="font-sans text-meta text-accent">
+              {submitError}
+            </p>
+          ) : null}
+        </form>
       </Dialog>
     </div>
   );

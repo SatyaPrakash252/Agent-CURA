@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import type { SpeakerSegment } from '../../types';
+import Button from '@/components/ui/Button';
+import TextField from '@/components/ui/TextField';
+import type { SpeakerSegment } from '@/types';
 
 interface LiveTranscriptProps {
   segments: SpeakerSegment[];
@@ -10,13 +12,23 @@ interface LiveTranscriptProps {
 }
 
 function formatTime(seconds: number): string {
-  const m = Math.floor(seconds / 60).toString().padStart(2, '0');
-  const s = Math.floor(seconds % 60).toString().padStart(2, '0');
+  const safe = Math.max(0, Math.floor(seconds));
+  const m = Math.floor(safe / 60).toString().padStart(2, '0');
+  const s = (safe % 60).toString().padStart(2, '0');
   return `${m}:${s}`;
 }
 
-export default function LiveTranscript({ segments, onEdit, onToggleSpeaker }: LiveTranscriptProps) {
-  const scrollRef = useRef<HTMLDivElement>(null);
+export default function LiveTranscript({
+  segments,
+  onEdit,
+  onToggleSpeaker,
+}: LiveTranscriptProps) {
+  const scrollRef = useRef<HTMLOListElement>(null);
+  // Pre-existing rows at mount stay static; only newly appended turns animate in once.
+  const initialCountRef = useRef<number>(segments.length);
+  if (segments.length === 0) {
+    initialCountRef.current = 0;
+  }
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editText, setEditText] = useState('');
 
@@ -40,89 +52,126 @@ export default function LiveTranscript({ segments, onEdit, onToggleSpeaker }: Li
     setEditText('');
   };
 
+  const handleCancelEdit = () => {
+    setEditingIndex(null);
+    setEditText('');
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       handleCommitEdit();
-    }
-    if (e.key === 'Escape') {
-      setEditingIndex(null);
-      setEditText('');
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      handleCancelEdit();
     }
   };
 
   if (segments.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-full min-h-[200px] px-4">
-        <div className="w-10 h-10 rounded-lg bg-[var(--bg-surface)] border border-[var(--border)] flex items-center justify-center mb-3">
-          <svg className="w-5 h-5 text-[#444]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z" />
-          </svg>
-        </div>
-        <p className="text-[13.5px] text-[#555]">Waiting for audio…</p>
+      <div className="border border-rule bg-paper p-6 text-center space-y-1">
+        <p className="font-sans text-body text-ink">Waiting for audio</p>
+        <p className="font-sans text-meta text-ink-70">
+          Start recording to stream diarized consultation turns into this ordered transcript.
+        </p>
       </div>
     );
   }
 
   return (
-    <div ref={scrollRef} className="h-full overflow-y-auto space-y-1 pr-1">
+    <ol
+      ref={scrollRef}
+      aria-label="Consultation transcript turns"
+      className="divide-y divide-rule border-t border-b border-rule max-h-[360px] overflow-y-auto bg-surface"
+    >
       {segments.map((seg, i) => {
         const isDoctor = seg.speaker === 'Doctor';
         const isEditing = editingIndex === i;
         const isInterim = seg.is_final === false;
+        const shouldAnimateEnter = i >= initialCountRef.current;
 
         return (
-          <div
+          <li
             key={i}
-            className={`group flex items-start gap-3 px-3 py-2 rounded-lg hover:bg-[var(--bg-hover)] transition-colors duration-150 ${isInterim ? 'opacity-60' : ''}`}
+            className={`cura-transcript-turn ${
+              shouldAnimateEnter ? 'cura-transcript-turn-enter' : ''
+            } px-4 py-3 transition-colors duration-state ease-ui hover:bg-paper`.trim()}
           >
-            {/* Clickable Speaker label button */}
-            <div className="flex-shrink-0 pt-px">
-              <button
-                type="button"
-                onClick={() => onToggleSpeaker && onToggleSpeaker(i)}
-                disabled={!onToggleSpeaker}
-                className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide uppercase transition-all duration-150 select-none ${
-                  isDoctor
-                    ? 'bg-[#6366f1]/15 text-[#6366f1] border border-[#6366f1]/25 hover:bg-[#6366f1]/25'
-                    : 'bg-emerald-400/15 text-emerald-400 border border-emerald-400/25 hover:bg-emerald-400/25'
-                } ${onToggleSpeaker ? 'cursor-pointer hover:scale-105 active:scale-95' : 'cursor-default'}`}
-                title={onToggleSpeaker ? "Click to toggle speaker (Doctor ↔ Patient)" : undefined}
-              >
-                {seg.speaker}
-              </button>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onToggleSpeaker?.(i)}
+                  disabled={!onToggleSpeaker}
+                  aria-label={`Toggle speaker for segment ${i + 1}, currently ${seg.speaker}`}
+                  className={`min-h-[32px] min-w-[44px] border px-2 py-1 font-mono text-micro transition-colors duration-state ease-ui ${
+                    isDoctor
+                      ? 'border-ink bg-ink text-paper hover:bg-ink-70'
+                      : 'border-ink bg-paper text-ink hover:bg-surface'
+                  } disabled:cursor-default`}
+                >
+                  <strong>{seg.speaker}</strong>
+                </button>
+
+                <time
+                  dateTime={`PT${Math.max(0, Math.floor(seg.start_time))}S`}
+                  className="font-mono text-micro text-ink-55 tabular-nums"
+                >
+                  {formatTime(seg.start_time)}
+                </time>
+
+                {isInterim ? (
+                  <span className="font-mono text-micro text-ink-55">(interim)</span>
+                ) : null}
+              </div>
+
+              {onEdit && !isEditing ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleStartEdit(i, seg.text)}
+                  aria-label={`Edit transcript line ${i + 1}`}
+                >
+                  Edit
+                </Button>
+              ) : null}
             </div>
 
-            {/* Text content */}
-            <div className="flex-1 min-w-0">
+            <div className="mt-2">
               {isEditing ? (
-                <input
-                  type="text"
-                  value={editText}
-                  onChange={(e) => setEditText(e.target.value)}
-                  onBlur={handleCommitEdit}
-                  onKeyDown={handleKeyDown}
-                  autoFocus
-                  className="w-full bg-[var(--bg-base)] border border-[var(--border)] rounded-md px-2 py-1 text-[13.5px] text-[var(--text-primary)] outline-none focus:border-[#6366f1]/40 transition-colors duration-150"
-                />
+                <div className="space-y-2">
+                  <label htmlFor={`edit-segment-${i}`} className="sr-only">
+                    Edit transcript segment {i + 1}
+                  </label>
+                  <TextField
+                    id={`edit-segment-${i}`}
+                    value={editText}
+                    onChange={(e) => setEditText(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    autoFocus
+                  />
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="primary" onClick={handleCommitEdit}>
+                      Save
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={handleCancelEdit}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
               ) : (
                 <p
-                  className={`text-[13.5px] text-[var(--text-primary)] leading-relaxed ${
-                    onEdit ? 'cursor-text' : ''
+                  className={`font-sans text-body leading-relaxed ${
+                    isInterim ? 'text-ink-70' : 'text-ink'
                   }`}
-                  onClick={() => handleStartEdit(i, seg.text)}
                 >
                   {seg.text}
                 </p>
               )}
-              <span className="text-[11px] text-[#444] font-mono mt-0.5 block">
-                {formatTime(seg.start_time)}
-                {isInterim && <span className="ml-2 text-indigo-400 animate-pulse">⟵ typing…</span>}
-              </span>
             </div>
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ol>
   );
 }

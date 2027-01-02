@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { RibbonPoster } from '@/components/ribbon/RibbonPoster';
+import { getReducedMotionSnapshot, useReducedMotion } from '@/lib/reducedMotion';
 import type { RibbonSceneHandle, RibbonWordSample } from '@/components/ribbon/scene';
 
 export interface RibbonProps {
@@ -29,7 +30,7 @@ const LANE_DOM_POSITIONS = [
 
 function shouldAllowWebGLRibbon(): boolean {
   if (typeof window === 'undefined') return false;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  if (getReducedMotionSnapshot()) return false;
   if (window.innerWidth < 768) return false;
 
   const nav = navigator as NavigatorCapabilities;
@@ -65,23 +66,16 @@ export function Ribbon({ wordCount, durationSeconds, icdCodes }: RibbonProps) {
   const [canvasActive, setCanvasActive] = useState(false);
   const [structuredLocked, setStructuredLocked] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [reducedMotion, setReducedMotion] = useState(false);
+  const reducedMotion = useReducedMotion();
 
-  // Track prefers-reduced-motion dynamically and tear down 3D immediately if enabled
+  // Tear down 3D immediately if user toggles prefers-reduced-motion: reduce dynamically
   useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => {
-      setReducedMotion(mq.matches);
-      if (mq.matches && sceneRef.current) {
-        sceneRef.current.dispose();
-        sceneRef.current = null;
-        setCanvasActive(false);
-      }
-    };
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
+    if (reducedMotion && sceneRef.current) {
+      sceneRef.current.dispose();
+      sceneRef.current = null;
+      setCanvasActive(false);
+    }
+  }, [reducedMotion]);
 
   // Lazy-load Three.js only after LCP, on idle, and within 400px of viewport
   useEffect(() => {
@@ -267,7 +261,7 @@ export function Ribbon({ wordCount, durationSeconds, icdCodes }: RibbonProps) {
           onClick={handleToggleStructured}
           aria-pressed={structuredLocked}
           data-testid="ribbon-structured-toggle"
-          className="inline-flex min-h-[44px] items-center border border-ink bg-paper px-3 py-1 font-mono text-meta text-ink hover:bg-ink hover:text-paper transition-colors duration-state ease-ui"
+          className="inline-flex min-h-[44px] items-center border border-ink bg-paper px-3 py-1 font-mono text-meta text-ink hover:bg-ink hover:text-paper active:translate-y-px active:border-ink transition-[transform,background-color,color] duration-state ease-ui"
         >
           {structuredLocked ? 'Speech view' : 'Structured view'}
         </button>

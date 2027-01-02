@@ -1,9 +1,23 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Button from '@/components/ui/Button';
+import CopyButton from '@/components/ui/CopyButton';
 import StatusChip from '@/components/ui/StatusChip';
-import { API_V1 } from '@/lib/constants';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+} from '@/components/ui/Table';
+import TextField from '@/components/ui/TextField';
+import { WarningIcon } from '@/components/icons';
 import { authFetch } from '@/lib/authClient';
+import { API_V1 } from '@/lib/constants';
+import type { PatientResponse } from '@/types';
 
 interface HistoryRecord {
   session_id: string;
@@ -13,8 +27,8 @@ interface HistoryRecord {
   soap_assessment: string;
   soap_plan: string;
   confidence_score: number;
-  billing_codes: any[];
-  safety_flags: any[];
+  billing_codes: Array<{ code: string; description?: string }>;
+  safety_flags: Array<{ level: string; message: string }>;
   created_at: string;
 }
 
@@ -23,175 +37,263 @@ export default function HistoryPage() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [allPatients, setAllPatients] = useState<any[]>([]);
+  const [allPatients, setAllPatients] = useState<PatientResponse[]>([]);
 
-  // Load patients on mount
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const initial = new URLSearchParams(window.location.search).get('patient');
+      if (initial) setSearch(initial);
+    }
+
     const fetchPatients = async () => {
       try {
-        const res = await authFetch(`${API_V1}/patients?limit=100`);
-        if (res.ok) setAllPatients(await res.json());
-      } catch {}
+        const res = await authFetch(`${API_V1}/patients/?limit=100`);
+        if (res.ok) setAllPatients((await res.json()) as PatientResponse[]);
+      } catch {
+        // Non-blocking quick filter list
+      }
     };
-    fetchPatients();
+    void fetchPatients();
   }, []);
 
-  // Fetch history for a patient
   const fetchHistory = async (patientId: string) => {
-    if (!patientId.trim()) { setRecords([]); return; }
+    if (!patientId.trim()) {
+      setRecords([]);
+      return;
+    }
     setLoading(true);
     try {
-      const res = await authFetch(`${API_V1}/patients/${encodeURIComponent(patientId)}/history`);
+      const res = await authFetch(
+        `${API_V1}/patients/${encodeURIComponent(patientId)}/history`
+      );
       if (res.ok) {
         const data = await res.json();
-        setRecords(Array.isArray(data) ? data : []);
+        setRecords(Array.isArray(data) ? (data as HistoryRecord[]) : []);
       } else {
         setRecords([]);
       }
-    } catch { setRecords([]); }
-    setLoading(false);
+    } catch {
+      setRecords([]);
+    } finally {
+      setLoading(false);
+    }
   };
 
-  // Fetch overall recent consultations across all patients
   const fetchRecentConsultations = async () => {
     setLoading(true);
     try {
       const res = await authFetch(`${API_V1}/consultation/`);
       if (res.ok) {
         const data = await res.json();
-        setRecords(Array.isArray(data) ? data : []);
+        setRecords(Array.isArray(data) ? (data as HistoryRecord[]) : []);
+      } else {
+        setRecords([]);
       }
     } catch {
       setRecords([]);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
-  // Debounced search / Autoload recent consultations
   useEffect(() => {
     if (!search.trim()) {
-      fetchRecentConsultations();
+      void fetchRecentConsultations();
       return;
     }
-    const t = setTimeout(() => fetchHistory(search.trim()), 600);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => void fetchHistory(search.trim()), 400);
+    return () => clearTimeout(timer);
   }, [search]);
 
   return (
-    <div className="space-y-5 animate-in">
-      {/* Search */}
-      <div className="flex items-center gap-3 surface px-4 py-3">
-        <svg className="w-4 h-4 text-[#52525b] flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-        </svg>
-        <input type="text" placeholder="Enter Patient ID to view history (e.g. PAT-2041)…"
-          value={search} onChange={(e) => setSearch(e.target.value)}
-          className="input flex-1" />
+    <div className="space-y-6">
+      <div className="border-b border-ink pb-4 space-y-2">
+        <h1 className="text-h1 text-ink">Consultation history</h1>
+        <p className="font-serif text-body text-ink-70">
+          Inspect finalized clinical notes, billing codes, and safety flags across consultations or filter by Patient ID.
+        </p>
       </div>
 
-      {/* Quick patient chips */}
-      {allPatients.length > 0 && !search && (
-        <div className="flex flex-wrap gap-2">
-          <span className="text-[10px] text-[#52525b] font-semibold uppercase tracking-wider self-center mr-1">Recent patients:</span>
-          {allPatients.slice(0, 8).map((p: any) => (
-            <button key={p.patient_id} onClick={() => setSearch(p.patient_id)}
-              className="px-2 py-1 rounded-md bg-white/[0.04] border border-white/[0.06] text-[11px] text-[#a1a1aa] hover:bg-white/[0.08] hover:text-white transition-colors">
-              {p.patient_id} {p.name && <span className="text-[#52525b]">· {p.name}</span>}
+      {/* Filter input */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+        <div className="flex-1">
+          <label htmlFor="history-patient-filter" className="sr-only">
+            Filter consultations by Patient ID
+          </label>
+          <TextField
+            id="history-patient-filter"
+            type="search"
+            mono
+            placeholder="Filter by Patient ID (e.g. PAT-2041)…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        {search ? (
+          <Button variant="secondary" onClick={() => setSearch('')}>
+            Clear filter
+          </Button>
+        ) : null}
+      </div>
+
+      {/* Recent patients quick filters */}
+      {allPatients.length > 0 && !search ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-mono text-micro text-ink-55 mr-2">Recent patients:</span>
+          {allPatients.slice(0, 8).map((p) => (
+            <button
+              key={p.patient_id}
+              type="button"
+              onClick={() => setSearch(p.patient_id)}
+              className="min-h-[36px] border border-rule bg-surface px-3 py-1 font-mono text-micro text-ink-70 hover:border-ink hover:text-ink transition-colors duration-state ease-ui"
+            >
+              {p.patient_id}
+              {p.name ? ` · ${p.name}` : ''}
             </button>
           ))}
         </div>
-      )}
+      ) : null}
 
-      {/* Results */}
-      {loading ? (
-        <p role="status" className="py-12 text-center font-mono text-meta text-ink-55">Loading history…</p>
-      ) : !search && records.length === 0 ? (
-        <div className="py-16 text-center">
-          <svg className="w-8 h-8 text-[#3f3f46] mx-auto mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <p className="text-[14.5px] text-[#71717a] font-medium">Consultation History</p>
-          <p className="text-[12.5px] text-[#52525b] mt-1">Enter a Patient ID or click a recent patient to view their consultation history.</p>
-        </div>
-      ) : records.length === 0 ? (
-        <div className="py-12 text-center">
-          <p className="text-[13.5px] text-[#71717a]">No consultations found for &quot;{search}&quot;</p>
-          <p className="text-[11.5px] text-[#52525b] mt-1">Make sure the Patient ID is correct and that consultations have been finalized.</p>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <p className="text-[12.5px] text-[#52525b] font-medium">
-            {search
-              ? `${records.length} consultation${records.length !== 1 ? 's' : ''} found for ${search}`
-              : 'Recent clinical consultations across all patients'}
-          </p>
-          {records.map((r, i) => {
-            const exp = expandedId === r.session_id;
-            return (
-              <div key={r.session_id || i} className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border)] overflow-hidden">
-                <button onClick={() => setExpandedId(exp ? null : r.session_id)}
-                  className="w-full text-left px-4 py-3 flex items-center justify-between hover:bg-[var(--bg-hover)]/30 transition-colors">
-                  <div className="flex items-center gap-3">
-                    <span className="text-[11.5px] text-[#52525b] font-mono">{r.created_at?.slice(0, 16)?.replace('T', ' ') || '—'}</span>
-                    <StatusChip variant="neutral" label={r.patient_id} />
-                    <span className="text-[13.5px] text-[#a1a1aa] font-medium truncate max-w-[400px]">{r.soap_assessment || 'No assessment'}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {r.confidence_score > 0 && <StatusChip variant={r.confidence_score >= 80 ? 'ok' : 'review'} label={`${r.confidence_score}%`} />}
-                    {r.billing_codes?.length > 0 && <span className="text-[10.5px] text-[#52525b] font-mono">{r.billing_codes.length} codes</span>}
-                    <svg className={`w-3.5 h-3.5 text-[#52525b] transition-transform duration-200 ${exp ? 'rotate-180' : ''}`}
-                       fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                    </svg>
-                  </div>
-                </button>
+      {/* Consultation table */}
+      <Table regionLabel="Consultation records">
+        <TableCaption srOnly>
+          Consultation log with expandable SOAP notes, billing codes, and safety flags
+        </TableCaption>
+        <TableHead>
+          <TableRow>
+            <TableHeaderCell>Timestamp</TableHeaderCell>
+            <TableHeaderCell>Patient ID</TableHeaderCell>
+            <TableHeaderCell>Assessment</TableHeaderCell>
+            <TableHeaderCell numeric>Codes</TableHeaderCell>
+            <TableHeaderCell numeric>Score</TableHeaderCell>
+            <TableHeaderCell className="text-right">Record</TableHeaderCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {loading ? (
+            <TableRow>
+              <TableCell colSpan={6} className="py-8 text-center font-mono text-meta text-ink-55">
+                Loading consultation history…
+              </TableCell>
+            </TableRow>
+          ) : records.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={6} className="py-8 text-center font-sans text-body text-ink-70">
+                {search.trim()
+                  ? `No consultations found for "${search.trim()}".`
+                  : 'No consultations recorded yet.'}
+              </TableCell>
+            </TableRow>
+          ) : (
+            records.map((r, idx) => {
+              const exp = expandedId === r.session_id;
+              const score = r.confidence_score ?? 0;
+              return (
+                <React.Fragment key={r.session_id || idx}>
+                  <TableRow>
+                    <TableCell mono className="whitespace-nowrap">
+                      {r.created_at?.slice(0, 16)?.replace('T', ' ') || '—'}
+                    </TableCell>
+                    <TableCell mono className="whitespace-nowrap font-medium">
+                      {r.patient_id}
+                    </TableCell>
+                    <TableCell className="max-w-[360px]">
+                      <span className="line-clamp-2 text-body text-ink-70">
+                        {r.soap_assessment || 'No assessment recorded'}
+                      </span>
+                    </TableCell>
+                    <TableCell numeric>{String(r.billing_codes?.length || 0)}</TableCell>
+                    <TableCell numeric>
+                      <StatusChip
+                        variant={score >= 80 ? 'ok' : 'review'}
+                        label={score >= 80 ? `${score}%` : `${score}% · Requires review`}
+                      />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        aria-expanded={exp}
+                        onClick={() => setExpandedId(exp ? null : r.session_id)}
+                      >
+                        {exp ? 'Hide' : 'Inspect'}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
 
-                {exp && (
-                  <div className="px-4 pb-4 pt-2 border-t border-[var(--border)] space-y-3 animate-in">
-                    {[
-                      { key: 'Subjective', val: r.soap_subjective },
-                      { key: 'Objective', val: r.soap_objective },
-                      { key: 'Assessment', val: r.soap_assessment },
-                      { key: 'Plan', val: r.soap_plan },
-                    ].map((s) => (
-                      <div key={s.key}>
-                        <p className="text-[11.5px] text-[#52525b] uppercase tracking-wider font-semibold mb-0.5">{s.key}</p>
-                        <p className="text-[13.5px] text-[#a1a1aa] whitespace-pre-line">{s.val || '—'}</p>
-                      </div>
-                    ))}
-
-                    {r.billing_codes && r.billing_codes.length > 0 && (
-                      <div>
-                        <p className="text-[11.5px] text-[#52525b] uppercase tracking-wider font-semibold mb-1">Billing Codes</p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {r.billing_codes.map((b: any, j: number) => (
-                            <span key={j} className="text-[11.5px] px-2 py-0.5 rounded-md bg-white/[0.03] text-[#a1a1aa] border border-white/[0.06]">
-                              {b.code}: {b.description}
+                  {exp && (
+                    <TableRow>
+                      <TableCell colSpan={6} className="bg-paper p-6">
+                        <div className="space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
+                            <span className="font-mono text-meta text-ink-70">
+                              Session {r.session_id}
                             </span>
-                          ))}
+                            <CopyButton value={r.session_id} label="Copy session ID" />
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {[
+                              { key: 'Subjective', val: r.soap_subjective },
+                              { key: 'Objective', val: r.soap_objective },
+                              { key: 'Assessment', val: r.soap_assessment },
+                              { key: 'Plan', val: r.soap_plan },
+                            ].map((sec) => (
+                              <div key={sec.key} className="border border-rule bg-surface p-4 space-y-1">
+                                <h3 className="font-mono text-meta font-medium text-ink">
+                                  {sec.key}
+                                </h3>
+                                <p className="font-sans text-body text-ink-70 whitespace-pre-line">
+                                  {sec.val || '—'}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+
+                          {r.billing_codes && r.billing_codes.length > 0 ? (
+                            <div className="space-y-2">
+                              <h3 className="font-mono text-meta font-medium text-ink">
+                                Billing codes
+                              </h3>
+                              <div className="flex flex-wrap gap-2">
+                                {r.billing_codes.map((b, j) => (
+                                  <span
+                                    key={j}
+                                    className="border border-rule bg-surface px-3 py-1 font-mono text-micro text-ink"
+                                  >
+                                    {b.code}
+                                    {b.description ? ` · ${b.description}` : ''}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {r.safety_flags && r.safety_flags.length > 0 ? (
+                            <div className="border border-accent bg-surface p-4 space-y-2">
+                              <h3 className="flex items-center gap-2 font-mono text-meta font-medium text-accent">
+                                <WarningIcon size={16} />
+                                <span>Requires review · Safety flags</span>
+                              </h3>
+                              <ul className="space-y-1">
+                                {r.safety_flags.map((f, j) => (
+                                  <li key={j} className="font-sans text-meta text-accent">
+                                    [{f.level}] {f.message}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ) : null}
                         </div>
-                      </div>
-                    )}
-
-                    {r.safety_flags && r.safety_flags.length > 0 && (
-                      <div>
-                        <p className="text-[11.5px] text-[#52525b] uppercase tracking-wider font-semibold mb-1">Safety Alerts</p>
-                        {r.safety_flags.map((f: any, j: number) => (
-                          <p key={j} className="text-[12.5px] text-[#f87171]">[{f.level}] {f.message}</p>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="pt-2 border-t border-white/[0.04]">
-                      <span className="text-[10px] text-[#3f3f46] font-mono">Session: {r.session_id}</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </React.Fragment>
+              );
+            })
+          )}
+        </TableBody>
+      </Table>
     </div>
   );
 }

@@ -2,10 +2,21 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import StatusChip from '@/components/ui/StatusChip';
-import { API_V1 } from '@/lib/constants';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+} from '@/components/ui/Table';
+import { ArrowIcon } from '@/components/icons';
+import { useAuth } from '@/hooks/useAuth';
 import { authFetch } from '@/lib/authClient';
-import { useAuth } from '@/hooks/useAuth'; // updated ref
+import { API_V1 } from '@/lib/constants';
 
 interface DashboardStats {
   patient_count: number;
@@ -21,32 +32,69 @@ interface RecentConsultation {
   created_at: string;
 }
 
+function getGreeting(): string {
+  const hrs = new Date().getHours();
+  if (hrs < 12) return 'Good morning';
+  if (hrs < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function formatTime(dateStr: string): string {
+  if (!dateStr) return '—';
+  try {
+    const d = new Date(dateStr);
+    return d.toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+  } catch {
+    return '—';
+  }
+}
+
 export default function DashboardPage() {
+  const router = useRouter();
   const { user } = useAuth();
+
   const [loading, setLoading] = useState(true);
-  const [stats, setStats] = useState<DashboardStats>({ patient_count: 0, today_sessions: 0, avg_confidence: 0 });
+  const [stats, setStats] = useState<DashboardStats>({
+    patient_count: 0,
+    today_sessions: 0,
+    avg_confidence: 0,
+  });
   const [recent, setRecent] = useState<RecentConsultation[]>([]);
   const [online, setOnline] = useState(false);
+  const [wakeStatus, setWakeStatus] = useState('Checking API…');
   const [greeting, setGreeting] = useState('Good day');
 
   useEffect(() => {
-    const hrs = new Date().getHours();
-    if (hrs < 12) setGreeting('Good morning');
-    else if (hrs < 17) setGreeting('Good afternoon');
-    else setGreeting('Good evening');
+    setGreeting(getGreeting());
   }, []);
 
   useEffect(() => {
-    // Health check with retry (handles Render free tier cold starts)
+    let cancelled = false;
+
+    // Preserves exponential cold-start retry backoff (3s -> 6s -> 12s) for Render free tier
     const checkHealth = async (retries = 3, delay = 3000): Promise<boolean> => {
       for (let i = 0; i < retries; i++) {
+        if (cancelled) return false;
+        if (i > 0) {
+          setWakeStatus(`Waking the API · usually 40s · attempt ${i + 1}`);
+        }
         try {
-          const res = await fetch(`${API_V1}/health`, { signal: AbortSignal.timeout(10000) });
+          const res = await fetch(`${API_V1}/health`, {
+            signal: AbortSignal.timeout(10000),
+            cache: 'no-store',
+          });
           if (res.ok) return true;
-        } catch {}
+        } catch {
+          // Retry after backoff window
+        }
         if (i < retries - 1) {
-          await new Promise(r => setTimeout(r, delay));
-          delay *= 2; // exponential backoff: 3s, 6s, 12s
+          setWakeStatus(`Waking the API · usually 40s · attempt ${i + 1}`);
+          await new Promise((r) => setTimeout(r, delay));
+          delay *= 2;
         }
       }
       return false;
@@ -54,194 +102,225 @@ export default function DashboardPage() {
 
     const load = async () => {
       try {
-        // Health check with retries first
         const isOnline = await checkHealth();
+        if (cancelled) return;
         setOnline(isOnline);
+        setWakeStatus(isOnline ? 'API ready' : 'API unreachable after 3 attempts');
 
         if (isOnline) {
-          // Only fetch data if backend is reachable
           const [statsRes, recentRes] = await Promise.allSettled([
             authFetch(`${API_V1}/consultation/stats/dashboard`),
             authFetch(`${API_V1}/consultation/`),
           ]);
 
-          if (statsRes.status === 'fulfilled' && statsRes.value.ok) {
-            const d = await statsRes.value.json();
-            setStats(d);
+          if (!cancelled && statsRes.status === 'fulfilled' && statsRes.value.ok) {
+            setStats((await statsRes.value.json()) as DashboardStats);
           }
 
-          if (recentRes.status === 'fulfilled' && recentRes.value.ok) {
-            const d = await recentRes.value.json();
-            if (Array.isArray(d)) setRecent(d.slice(0, 8));
+          if (!cancelled && recentRes.status === 'fulfilled' && recentRes.value.ok) {
+            const list = await recentRes.value.json();
+            if (Array.isArray(list)) setRecent(list.slice(0, 8));
           }
         }
-      } catch {}
-      setLoading(false);
+      } catch {
+        if (!cancelled) setWakeStatus('API unreachable');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     };
-    load();
 
-    // Periodic health polling every 60s (detects Render wake-ups)
+    void load();
+
     const healthPoll = setInterval(async () => {
       try {
-        const res = await fetch(`${API_V1}/health`, { signal: AbortSignal.timeout(8000) });
-        setOnline(res.ok);
+        const res = await fetch(`${API_V1}/health`, {
+          signal: AbortSignal.timeout(8000),
+          cache: 'no-store',
+        });
+        if (!cancelled) {
+          setOnline(res.ok);
+          setWakeStatus(res.ok ? 'API ready' : 'API unreachable');
+        }
       } catch {
-        setOnline(false);
+        if (!cancelled) {
+          setOnline(false);
+          setWakeStatus('API unreachable');
+        }
       }
     }, 60000);
 
-    return () => clearInterval(healthPoll);
+    return () => {
+      cancelled = true;
+      clearInterval(healthPoll);
+    };
   }, []);
 
-  const formatTime = (dateStr: string) => {
-    if (!dateStr) return '—';
-    try {
-      const d = new Date(dateStr);
-      return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
-    } catch { return '—'; }
-  };
-
-  const metrics = [
-    { label: 'Patients', value: loading ? '—' : String(stats.patient_count || 0) },
-    { label: 'Sessions today', value: loading ? '—' : String(stats.today_sessions || 0) },
-    { label: 'Avg confidence', value: loading ? '—' : `${stats.avg_confidence || 0}%` },
-    { label: 'API status', value: loading ? '—' : (online ? 'Online' : 'Offline') },
+  const figures = [
+    {
+      label: 'Registered patients',
+      value: loading ? '—' : String(stats.patient_count ?? 0),
+      note: 'Organization scope',
+    },
+    {
+      label: 'Sessions today',
+      value: loading ? '—' : String(stats.today_sessions ?? 0),
+      note: 'UTC calendar day',
+    },
+    {
+      label: 'Mean auditor score',
+      value: loading ? '—' : `${stats.avg_confidence ?? 0}%`,
+      note: 'Self-reported model check',
+    },
   ];
 
   return (
-    <div className="space-y-10 animate-in">
-      {/* Hero */}
-      <div>
-        <p className="text-[13px] text-[var(--text-muted)] font-medium mb-1.5 uppercase tracking-wider">Overview</p>
-        <h1 className="text-3xl font-extrabold text-[var(--text-primary)] tracking-tight">
-          {greeting}, {user?.full_name || 'Doctor'}
-        </h1>
-        {user?.expertise && (
-          <p className="text-[14px] text-[#6366f1] font-semibold mt-2">
-            🩺 {user.expertise} &nbsp;•&nbsp; 💳 Verified Credentials: <span className="font-mono text-[#8b5cf6]">{user.credentials || 'N/A'}</span>
-          </p>
-        )}
-      </div>
-
-      {/* Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--border)] rounded-xl overflow-hidden border border-[var(--border)] shadow-sm">
-        {metrics.map((m, i) => (
-          <div key={i} className="bg-[var(--bg-surface)] p-6">
-            <p className="text-[12px] text-[var(--text-muted)] font-semibold uppercase tracking-wider mb-2">{m.label}</p>
-            <p className="text-3xl font-bold text-[var(--text-primary)] tracking-tight">
-              {loading ? <span className="inline-block w-12 h-8 skeleton" /> : m.value}
-            </p>
+    <div className="space-y-8">
+      {/* Header strip + primary workspace actions */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-ink pb-6">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <StatusChip
+              variant={online ? 'ok' : loading ? 'active' : 'review'}
+              livePulse={loading}
+              label={wakeStatus}
+            />
+            {user?.expertise ? (
+              <span className="font-mono text-meta text-ink-70">
+                {user.expertise} · {user.credentials || 'No credential ID'}
+              </span>
+            ) : null}
           </div>
-        ))}
-      </div>
 
-      {/* Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Link href="/consultation" className="group">
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-6 transition-all duration-150 hover:bg-[var(--bg-hover)] hover:border-[var(--border-hover)] shadow-sm">
-            <div className="flex items-center gap-3.5 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-[#6366f1]/10 border border-[#6366f1]/15 flex items-center justify-center">
-                <svg className="w-5 h-5 text-[#6366f1]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
-                </svg>
-              </div>
-              <div>
-                <p className="text-[14.5px] font-bold text-[var(--text-primary)]">New consultation</p>
-                <p className="text-[12px] text-[var(--text-muted)] mt-0.5">Voice → SOAP → Billing</p>
-              </div>
-            </div>
-            <div className="flex items-center text-[13px] text-[var(--text-muted)] group-hover:text-[#6366f1] transition-colors font-medium">
-              Start recording
-              <svg className="w-4 h-4 ml-1 group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
-            </div>
-          </div>
-        </Link>
-
-        <Link href="/patients" className="group">
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-6 transition-all duration-150 hover:bg-[var(--bg-hover)] hover:border-[var(--border-hover)] shadow-sm">
-            <div className="flex items-center gap-3.5 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-emerald-500/10 border border-emerald-500/15 flex items-center justify-center">
-                <svg className="w-5 h-5 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 7a4 4 0 100 8 4 4 0 000-8zm14 14v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75" />
-                </svg>
-              </div>
-              <div>
-                <p className="text-[14.5px] font-bold text-[var(--text-primary)]">Patient directory</p>
-                <p className="text-[12px] text-[var(--text-muted)] mt-0.5">{stats.patient_count || 0} records</p>
-              </div>
-            </div>
-            <div className="flex items-center text-[13px] text-[var(--text-muted)] group-hover:text-emerald-400 transition-colors font-medium">
-              Browse patients
-              <svg className="w-4 h-4 ml-1 group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
-            </div>
-          </div>
-        </Link>
-
-        <Link href="/history" className="group">
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] p-6 transition-all duration-150 hover:bg-[var(--bg-hover)] hover:border-[var(--border-hover)] shadow-sm">
-            <div className="flex items-center gap-3.5 mb-4">
-              <div className="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/15 flex items-center justify-center">
-                <svg className="w-5 h-5 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <div>
-                <p className="text-[14.5px] font-bold text-[var(--text-primary)]">History</p>
-                <p className="text-[12px] text-[var(--text-muted)] mt-0.5">Past consultations</p>
-              </div>
-            </div>
-            <div className="flex items-center text-[13px] text-[var(--text-muted)] group-hover:text-amber-400 transition-colors font-medium">
-              View history
-              <svg className="w-4 h-4 ml-1 group-hover:translate-x-0.5 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}><path strokeLinecap="round" strokeLinejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3" /></svg>
-            </div>
-          </div>
-        </Link>
-      </div>
-
-      {/* Recent consultations — REAL DATA */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <p className="text-[15px] font-bold text-[var(--text-primary)]">Recent consultations</p>
-          <Link href="/history" className="text-[13px] text-[#6366f1] hover:text-[#8b5cf6] font-semibold transition-colors">View all →</Link>
+          <h1 className="text-h1 text-ink">
+            {greeting}, {user?.full_name || user?.username || 'Clinician'}
+          </h1>
         </div>
 
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] overflow-hidden shadow-sm">
-          {/* Header */}
-          <div className="grid grid-cols-12 gap-4 px-5 py-3 text-[11px] text-[var(--text-muted)] font-bold uppercase tracking-wider border-b border-[var(--border)] bg-[var(--bg-raised)]">
-            <span className="col-span-2">Time</span>
-            <span className="col-span-2">Patient ID</span>
-            <span className="col-span-6">Assessment</span>
-            <span className="col-span-2 text-right">Confidence</span>
-          </div>
-
-          {/* Rows */}
-          {loading ? (
-            Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="grid grid-cols-12 gap-4 items-center px-5 py-4 border-b border-[var(--border)]">
-                <span className="col-span-2 skeleton h-4 w-12 rounded" />
-                <span className="col-span-2 skeleton h-4 w-20 rounded" />
-                <span className="col-span-6 skeleton h-4 w-full rounded" />
-                <span className="col-span-2 skeleton h-4 w-12 rounded ml-auto" />
-              </div>
-            ))
-          ) : recent.length === 0 ? (
-            <div className="px-5 py-10 text-center">
-              <p className="text-[13.5px] text-[var(--text-secondary)]">No consultations yet. Start your first one!</p>
-            </div>
-          ) : (
-            recent.map((r, i) => (
-              <div key={r.session_id || i} className={`grid grid-cols-12 gap-4 items-center px-5 py-4 transition-colors hover:bg-[var(--bg-hover)]/30 cursor-pointer ${i < recent.length - 1 ? 'border-b border-[var(--border)]' : ''}`}>
-                <span className="col-span-2 text-[12.5px] text-[var(--text-muted)] font-mono">{formatTime(r.created_at)}</span>
-                <span className="col-span-2 text-[13.5px] text-[var(--text-primary)] font-semibold">{r.patient_id}</span>
-                <span className="col-span-6 text-[13.5px] text-[var(--text-secondary)] truncate">{r.soap_assessment || 'No assessment'}</span>
-                <span className="col-span-2 flex justify-end">
-                  <StatusChip variant={r.confidence_score >= 80 ? 'ok' : 'review'} label={`${r.confidence_score || 0}%`} />
-                </span>
-              </div>
-            ))
-          )}
+        <div className="flex flex-wrap md:flex-nowrap items-center gap-3 shrink-0">
+          <Link
+            href="/consultation"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-2 whitespace-nowrap border border-ink bg-ink text-paper px-4 py-2 font-sans text-meta font-medium hover:bg-ink-70 hover:border-ink-70 transition-[transform,background-color,border-color] duration-state ease-ui active:translate-y-px"
+          >
+            <span>New consultation</span>
+            <ArrowIcon size={16} />
+          </Link>
+          <Link
+            href="/patients"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-ink bg-surface text-ink px-4 py-2 font-sans text-meta font-medium hover:bg-paper transition-[transform,background-color] duration-state ease-ui active:translate-y-px"
+          >
+            Patients
+          </Link>
+          <Link
+            href="/history"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center border border-ink bg-surface text-ink px-4 py-2 font-sans text-meta font-medium hover:bg-paper transition-[transform,background-color] duration-state ease-ui active:translate-y-px"
+          >
+            History
+          </Link>
         </div>
       </div>
+
+      {/* Three figures in mono separated by hairline rules */}
+      <section aria-label="Workspace telemetry">
+        <div className="grid grid-cols-1 md:grid-cols-3 border-t border-l border-ink bg-surface">
+          {figures.map((fig) => (
+            <div
+              key={fig.label}
+              className="border-r border-b border-ink p-6 flex flex-col justify-between gap-3"
+            >
+              <span className="font-sans text-meta text-ink-70">{fig.label}</span>
+              <span className="font-mono text-h1 text-ink tabular-nums">
+                {fig.value}
+              </span>
+              <span className="font-mono text-micro text-ink-55">{fig.note}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Recent consultations table */}
+      <section aria-labelledby="heading-recent" className="space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <h2 id="heading-recent" className="text-h2 text-ink">
+            Recent consultations
+          </h2>
+          <Link
+            href="/history"
+            className="inline-flex min-h-[44px] items-center gap-1 font-sans text-meta text-ink underline underline-offset-4 hover:text-ink-70"
+          >
+            <span>All records</span>
+            <ArrowIcon size={14} />
+          </Link>
+        </div>
+
+        <Table regionLabel="Recent consultations">
+          <TableCaption srOnly>
+            Eight most recent finalized or queued consultations for this organization
+          </TableCaption>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>Time</TableHeaderCell>
+              <TableHeaderCell>Patient ID</TableHeaderCell>
+              <TableHeaderCell>Assessment</TableHeaderCell>
+              <TableHeaderCell numeric>Auditor score</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {loading ? (
+              <TableRow>
+                <TableCell colSpan={4} className="py-8 text-center font-mono text-meta text-ink-55">
+                  Loading consultation telemetry…
+                </TableCell>
+              </TableRow>
+            ) : recent.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={4} className="py-8 text-center font-sans text-body text-ink-70">
+                  {online
+                    ? 'No consultations recorded for this organization yet.'
+                    : 'Backend offline. Consultation rows load automatically once /api/v1/health responds.'}
+                </TableCell>
+              </TableRow>
+            ) : (
+              recent.map((row) => (
+                <TableRow
+                  key={row.session_id}
+                  interactive
+                  onClick={() =>
+                    router.push(`/history?patient=${encodeURIComponent(row.patient_id)}`)
+                  }
+                >
+                  <TableCell mono className="whitespace-nowrap">
+                    {formatTime(row.created_at)}
+                  </TableCell>
+                  <TableCell mono className="whitespace-nowrap font-medium">
+                    <Link
+                      href={`/history?patient=${encodeURIComponent(row.patient_id)}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="underline-offset-4 hover:underline"
+                    >
+                      {row.patient_id}
+                    </Link>
+                  </TableCell>
+                  <TableCell className="max-w-[440px]">
+                    <span className="line-clamp-2 text-body text-ink-70">
+                      {row.soap_assessment || 'No assessment text recorded'}
+                    </span>
+                  </TableCell>
+                  <TableCell numeric>
+                    <StatusChip
+                      variant={(row.confidence_score || 0) >= 80 ? 'ok' : 'review'}
+                      label={
+                        (row.confidence_score || 0) >= 80
+                          ? `${row.confidence_score}%`
+                          : `${row.confidence_score || 0}% · Requires review`
+                      }
+                    />
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </section>
     </div>
   );
 }

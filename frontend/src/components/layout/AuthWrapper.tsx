@@ -1,27 +1,30 @@
 'use client';
 
 import React from 'react';
-import { AuthProvider, useAuth } from '../../hooks/useAuth'; // updated path resolution
-import LoginPage from '../../app/login/page';
+import { AuthProvider, useAuth } from '@/hooks/useAuth';
+import LoginPage from '@/app/login/page';
 
 interface AuthWrapperProps {
   children: React.ReactNode;
 }
 
 function AuthContent({ children }: AuthWrapperProps) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, mustChangePassword, loading } = useAuth();
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-paper text-ink">
+      <main
+        id="main-content"
+        className="min-h-screen flex items-center justify-center bg-paper text-ink px-page"
+      >
         <p role="status" aria-live="polite" className="font-mono text-meta text-ink-55">
           Checking session…
         </p>
-      </div>
+      </main>
     );
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || mustChangePassword) {
     return <LoginPage />;
   }
 
@@ -35,4 +38,3 @@ export default function AuthWrapper({ children }: AuthWrapperProps) {
     </AuthProvider>
   );
 }
-
