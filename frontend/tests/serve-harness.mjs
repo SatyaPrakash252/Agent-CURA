@@ -46,6 +46,7 @@ fs.mkdirSync(tsOutDir, { recursive: true });
 
 const sources = [
   path.join(frontendDir, 'tests/harness.tsx'),
+  path.join(frontendDir, 'src/lib/reducedMotion.ts'),
   ...fs.readdirSync(path.join(frontendDir, 'src/components/ui')).map((f) => path.join(frontendDir, 'src/components/ui', f)),
   ...fs.readdirSync(path.join(frontendDir, 'src/components/icons')).map((f) => path.join(frontendDir, 'src/components/icons', f)),
 ].filter((p) => p.endsWith('.ts') || p.endsWith('.tsx'));

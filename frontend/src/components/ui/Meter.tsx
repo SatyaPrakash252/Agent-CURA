@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
+import { useReducedMotion } from '../../lib/reducedMotion';
 
 export interface MeterProps {
   levels?: number[];
@@ -41,16 +42,7 @@ export function Meter({
   label = 'Microphone input level',
   className = '',
 }: MeterProps) {
-  const [osReducedMotion, setOsReducedMotion] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setOsReducedMotion(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setOsReducedMotion(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
+  const osReducedMotion = useReducedMotion();
 
   const isReduced = reducedMotion ?? osReducedMotion;
   const liveBars = sampleToTwelveBars(levels);

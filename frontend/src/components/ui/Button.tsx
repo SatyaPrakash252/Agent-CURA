@@ -39,7 +39,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <button
       ref={ref}
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-none font-sans font-medium transition-[transform,background-color,border-color,color] duration-state ease-ui active:translate-y-px disabled:cursor-not-allowed disabled:active:translate-y-0 ${SIZE_CLASSES[size]} ${VARIANT_CLASSES[variant]} ${className}`.trim()}
+      className={`inline-flex items-center justify-center gap-2 rounded-none font-sans font-medium transition-[transform,background-color,border-color,color] duration-state ease-ui active:translate-y-px active:border-ink disabled:cursor-not-allowed disabled:active:translate-y-0 ${SIZE_CLASSES[size]} ${VARIANT_CLASSES[variant]} ${className}`.trim()}
       {...rest}
     >
       {children}

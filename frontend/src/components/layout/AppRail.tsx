@@ -127,10 +127,10 @@ export function AppRail() {
                   key={route.href}
                   href={route.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`inline-flex min-h-[44px] items-center border-b-2 font-sans text-meta transition-colors duration-state ease-ui ${
+                  className={`cura-nav-link inline-flex min-h-[44px] items-center font-sans text-meta transition-colors duration-state ease-ui ${
                     active
-                      ? 'border-ink text-ink font-medium'
-                      : 'border-transparent text-ink-70 hover:text-ink'
+                      ? 'text-ink font-medium'
+                      : 'text-ink-70 hover:text-ink'
                   }`}
                 >
                   {route.label}

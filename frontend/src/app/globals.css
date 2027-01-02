@@ -146,10 +146,122 @@
   }
 }
 
+@keyframes curaTurnEnter {
+  from {
+    opacity: 0.6;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes curaPipelineBarDraw {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* 1. Nav underline grows from the left (90ms) */
+.cura-nav-link {
+  position: relative;
+}
+
+.cura-nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--dur-state) var(--ease-ui);
+}
+
+.cura-nav-link[aria-current="page"]::after,
+.cura-nav-link:hover::after,
+.cura-nav-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+/* 3. Transcript row left rule thickens 1px -> 2px (90ms) without shifting text */
+.cura-transcript-turn {
+  position: relative;
+}
+
+.cura-transcript-turn::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background-color: var(--rule);
+  transform: scaleX(0.5);
+  transform-origin: left center;
+  transition:
+    transform var(--dur-state) var(--ease-ui),
+    background-color var(--dur-state) var(--ease-ui);
+  pointer-events: none;
+}
+
+.cura-transcript-turn:hover::before,
+.cura-transcript-turn:focus-within::before,
+.cura-transcript-turn[data-highlighted="true"]::before {
+  transform: scaleX(1);
+  background-color: var(--ink);
+}
+
+/* 5. Dialog opens with opacity + 8px translate over 320ms */
 .cura-dialog-panel {
   animation: curaDialogEnter var(--dur-panel) var(--ease-ui) both;
 }
 
-.cura-live-dot {
-  animation: curaLivePulse 1.2s var(--ease-ui) infinite;
+/* 6. Running pipeline dot pulses 1.2s; WCAG 2.2.2 stops automatically when step finishes */
+@media (prefers-reduced-motion: no-preference) {
+  .cura-live-dot {
+    animation: curaLivePulse 1.2s var(--ease-ui) infinite;
+  }
+
+  .cura-transcript-turn-enter {
+    animation: curaTurnEnter var(--dur-move) var(--ease-ui) 1 both;
+  }
+}
+
+/* Scroll moment 2: pipeline timing bars draw once on viewport entry inside @supports */
+.cura-pipeline-bar-fill {
+  transform: scaleX(1);
+  transform-origin: left center;
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .cura-pipeline-bar-fill {
+      animation-name: curaPipelineBarDraw;
+      animation-timing-function: var(--ease-narrative);
+      animation-fill-mode: both;
+      animation-timeline: view();
+      animation-range: entry 15% cover 45%;
+    }
+  }
+}
+
+/* View Transitions cross-fade: 180ms only (no shared-element zoom) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--dur-move);
+  animation-timing-function: var(--ease-ui);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.01ms !important;
+  }
 }

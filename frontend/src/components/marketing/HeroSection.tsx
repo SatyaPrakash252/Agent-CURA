@@ -59,7 +59,7 @@ export function HeroSection({
           <div className="flex flex-wrap items-center gap-6 pt-2">
             <Link
               href="/consultation"
-              className="inline-flex min-h-[44px] items-center justify-center rounded-none bg-ink px-6 py-3 font-sans text-body font-medium text-paper border border-ink hover:bg-ink-70 hover:border-ink-70 transition-colors duration-state ease-ui"
+              className="inline-flex min-h-[44px] items-center justify-center rounded-none bg-ink px-6 py-3 font-sans text-body font-medium text-paper border border-ink hover:bg-ink-70 hover:border-ink-70 active:translate-y-px active:border-ink transition-[transform,background-color,border-color] duration-state ease-ui"
             >
               Open the workspace
             </Link>
@@ -92,9 +92,8 @@ export function HeroSection({
             {PREVIEW_TURNS.map((turn, idx) => (
               <li
                 key={idx}
-                className={`px-4 py-3 space-y-1 ${
-                  turn.speaker === 'Doctor' ? 'border-l-2 border-l-ink' : ''
-                }`}
+                data-highlighted={turn.speaker === 'Doctor' ? 'true' : 'false'}
+                className="cura-transcript-turn px-4 py-3 space-y-1 transition-colors duration-state ease-ui hover:bg-paper"
               >
                 <div className="flex items-center justify-between gap-2">
                   <strong className="font-sans text-meta font-medium text-ink">

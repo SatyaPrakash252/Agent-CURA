@@ -17,19 +17,19 @@ export function MarketingHeader() {
         <nav aria-label="Primary" className="flex items-center gap-6">
           <a
             href="#pipeline"
-            className="hidden sm:inline-flex min-h-[44px] items-center font-sans text-meta text-ink-70 hover:text-ink transition-colors duration-state ease-ui"
+            className="cura-nav-link hidden sm:inline-flex min-h-[44px] items-center font-sans text-meta text-ink-70 hover:text-ink transition-colors duration-state ease-ui"
           >
             Pipeline
           </a>
           <Link
             href="/consultation"
-            className="inline-flex min-h-[44px] items-center font-sans text-meta font-medium text-ink hover:underline underline-offset-4 transition-colors duration-state ease-ui"
+            className="cura-nav-link inline-flex min-h-[44px] items-center font-sans text-meta font-medium text-ink transition-colors duration-state ease-ui"
           >
             Workspace
           </Link>
           <Link
             href="/login"
-            className="inline-flex min-h-[44px] items-center border border-ink bg-surface px-3 py-1 font-sans text-meta font-medium text-ink hover:bg-ink hover:text-paper transition-colors duration-state ease-ui"
+            className="inline-flex min-h-[44px] items-center border border-ink bg-surface px-3 py-1 font-sans text-meta font-medium text-ink hover:bg-ink hover:text-paper active:translate-y-px active:border-ink transition-[transform,background-color,border-color,color] duration-state ease-ui"
           >
             Sign in
           </Link>

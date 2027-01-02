@@ -24,6 +24,11 @@ export default function LiveTranscript({
   onToggleSpeaker,
 }: LiveTranscriptProps) {
   const scrollRef = useRef<HTMLOListElement>(null);
+  // Pre-existing rows at mount stay static; only newly appended turns animate in once.
+  const initialCountRef = useRef<number>(segments.length);
+  if (segments.length === 0) {
+    initialCountRef.current = 0;
+  }
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editText, setEditText] = useState('');
 
@@ -83,11 +88,14 @@ export default function LiveTranscript({
         const isDoctor = seg.speaker === 'Doctor';
         const isEditing = editingIndex === i;
         const isInterim = seg.is_final === false;
+        const shouldAnimateEnter = i >= initialCountRef.current;
 
         return (
           <li
             key={i}
-            className="cura-transcript-turn border-l border-rule hover:border-l-2 hover:border-ink focus-within:border-l-2 focus-within:border-ink px-4 py-3 transition-[border-color,background-color] duration-state ease-ui hover:bg-paper"
+            className={`cura-transcript-turn ${
+              shouldAnimateEnter ? 'cura-transcript-turn-enter' : ''
+            } px-4 py-3 transition-colors duration-state ease-ui hover:bg-paper`.trim()}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-3 min-w-0">

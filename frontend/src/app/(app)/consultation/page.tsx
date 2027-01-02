@@ -629,11 +629,7 @@ export default function ConsultationPage() {
                     ? 'active'
                     : 'neutral'
                 }
-                livePulse={
-                  workspacePhase === 'recording' ||
-                  workspacePhase === 'transcribing' ||
-                  workspacePhase === 'finalising'
-                }
+                livePulse={false}
                 label={`State: ${workspacePhase.replace('_', ' ')}`}
               />
               {sessionId ? (
@@ -662,7 +658,7 @@ export default function ConsultationPage() {
             <div className="flex flex-wrap items-center gap-3">
               <StatusChip
                 variant={apiColdState === 'waking' ? 'active' : 'review'}
-                livePulse={apiColdState === 'waking'}
+                livePulse={apiColdState === 'waking' && !isRecording && !isProcessing}
                 label={
                   apiColdState === 'waking'
                     ? `Waking the API · usually 40s · attempt ${coldAttempt}`
@@ -1019,6 +1015,7 @@ export default function ConsultationPage() {
                     </TableCell>
                     <TableCell className="text-ink-70">{row.detail}</TableCell>
                     <TableCell>
+                      {/* WCAG 2.2.2: single state-driven 1.2s pulse ends automatically when step exits 'running' */}
                       <StatusChip
                         variant={
                           row.status === 'done'

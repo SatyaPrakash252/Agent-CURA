@@ -153,7 +153,7 @@ export default function AudioRecorder({
   const statusChip = isRecording
     ? sttEngine === 'reconnecting'
       ? { variant: 'review' as const, label: 'Reconnecting STT · Requires review', pulse: false }
-      : { variant: 'active' as const, label: 'Recording · transcribing', pulse: true }
+      : { variant: 'active' as const, label: 'Recording · transcribing', pulse: false }
     : error || uploadState === 'error'
     ? { variant: 'review' as const, label: 'Audio warning · Requires review', pulse: false }
     : { variant: 'neutral' as const, label: 'Standby · ready', pulse: false };
