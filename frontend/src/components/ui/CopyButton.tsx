@@ -43,12 +43,18 @@ export function CopyButton({
     }
   };
 
+  const resolvedAriaLabel = ariaLabel
+    ? copied
+      ? `${copiedLabel}: ${ariaLabel}`
+      : ariaLabel
+    : undefined;
+
   return (
     <button
       type="button"
       onClick={handleCopy}
-      aria-label={ariaLabel}
-      className={`inline-flex min-h-[36px] min-w-[44px] items-center justify-center gap-1 rounded-none border border-rule bg-surface px-3 py-1 font-mono text-micro text-ink hover:border-ink transition-[transform,border-color] duration-state ease-ui active:translate-y-px ${className}`.trim()}
+      aria-label={resolvedAriaLabel}
+      className={`relative inline-flex min-h-[36px] min-w-[44px] items-center justify-center gap-1 rounded-none border border-rule bg-surface px-3 py-1 font-mono text-micro text-ink hover:border-ink transition-[transform,border-color] duration-state ease-ui active:translate-y-px ${className}`.trim()}
     >
       {copied ? (
         <>

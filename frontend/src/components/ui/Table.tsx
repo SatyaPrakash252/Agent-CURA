@@ -17,7 +17,7 @@ export function Table({
       role="region"
       aria-label={regionLabel}
       tabIndex={0}
-      className={`w-full overflow-x-auto border-t border-b border-ink bg-surface ${wrapperClassName}`.trim()}
+      className={`relative w-full overflow-x-auto border-t border-b border-ink bg-surface ${wrapperClassName}`.trim()}
     >
       <table
         className={`w-full border-collapse text-left font-sans text-body text-ink ${className}`.trim()}

@@ -8,9 +8,6 @@ export default function AppLayout({
   return (
     <AuthWrapper>
       <div className="min-h-screen flex flex-col bg-paper text-ink">
-        <a href="#main-content" className="skip-link">
-          Skip to main content
-        </a>
         <AppRail />
         <main id="main-content" className="flex-1 w-full">
           <div className="max-w-container mx-auto px-page py-8">{children}</div>

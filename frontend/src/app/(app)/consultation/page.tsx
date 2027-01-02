@@ -1,33 +1,65 @@
 'use client';
 
-import React, { useState, useCallback, useRef, useEffect } from 'react';
-import AudioRecorder from '@/components/consultation/AudioRecorder';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import AudioRecorder, { type RecorderTelemetry } from '@/components/consultation/AudioRecorder';
 import LiveTranscript from '@/components/consultation/LiveTranscript';
 import SpeakerLabels from '@/components/consultation/SpeakerLabels';
-import SOAPNote from '@/components/clinical/SOAPNote';
 import BillingCodes from '@/components/clinical/BillingCodes';
 import FHIRActions from '@/components/clinical/FHIRActions';
 import SafetyAlerts from '@/components/clinical/SafetyAlerts';
+import SOAPNote from '@/components/clinical/SOAPNote';
 import Button from '@/components/ui/Button';
+import Field from '@/components/ui/Field';
+import StatusChip from '@/components/ui/StatusChip';
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeaderCell,
+  TableRow,
+} from '@/components/ui/Table';
+import TextField from '@/components/ui/TextField';
 import { ToastContainer } from '@/components/ui/Toast';
-import { API_BASE_URL, API_V1 } from '@/lib/constants';
-import { authFetch } from '@/lib/authClient';
+import { SwapIcon, WarningIcon } from '@/components/icons';
 import { useToast } from '@/hooks/useToast';
+import { authFetch } from '@/lib/authClient';
+import { API_BASE_URL, API_V1 } from '@/lib/constants';
 import { generateReport } from '@/lib/generateReport';
 import type {
-  SpeakerSegment,
-  TranscriptChunk,
   ConsultationResult,
   FailureReason,
+  PatientResponse,
+  SpeakerSegment,
+  TranscriptChunk,
 } from '@/types';
 
-type View = 'record' | 'results';
+type WorkspacePhase =
+  | 'idle'
+  | 'cold_start'
+  | 'recording'
+  | 'transcribing'
+  | 'finalising'
+  | 'done'
+  | 'failed';
+
+interface PipelineStepRow {
+  step: string;
+  detail: string;
+  status: 'pending' | 'running' | 'done' | 'failed';
+  durationLabel: string;
+}
 
 const FAILURE_REASON_MESSAGES: Record<FailureReason, string> = {
-  llm_unavailable: 'The clinical AI service is temporarily unavailable. Your transcript is preserved below — please retry.',
-  llm_timeout: 'The clinical AI service timed out before finishing the SOAP note. Your transcript is preserved below — please retry.',
-  invalid_model_output: 'The AI returned an unreadable note structure. Your transcript is preserved below — please retry.',
-  transcription_empty: 'No spoken transcript text was captured to summarize.',
+  llm_unavailable:
+    'The clinical model endpoint is unavailable or circuit-broken. Your captured transcript is preserved below for retry.',
+  llm_timeout:
+    'The pipeline exceeded its per-request timeout. Your captured transcript is preserved below for retry.',
+  invalid_model_output:
+    'Model output failed structured schema validation cleanly without corrupting clinical records.',
+  transcription_empty:
+    'No spoken transcript text was available to summarize.',
 };
 
 function genIdempotencyKey(): string {
@@ -37,8 +69,17 @@ function genIdempotencyKey(): string {
   return `cura-idem-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function genPatientId() {
+function genPatientId(): string {
   return `PAT-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
+function countWords(segs: SpeakerSegment[]): number {
+  return segs
+    .map((s) => s.text.trim())
+    .filter(Boolean)
+    .join(' ')
+    .split(/\s+/)
+    .filter(Boolean).length;
 }
 
 export default function ConsultationPage() {
@@ -48,11 +89,35 @@ export default function ConsultationPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [segments, setSegments] = useState<SpeakerSegment[]>([]);
   const [result, setResult] = useState<ConsultationResult | null>(null);
-  const [view, setView] = useState<View>('record');
   const [pdfLoading, setPdfLoading] = useState(false);
-  const [processingStage, setProcessingStage] = useState('');
-  const segmentCounterRef = useRef(0);
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  // Explicit state machine + cold-start banner telemetry
+  const [apiColdState, setApiColdState] = useState<'ready' | 'waking' | 'offline'>('ready');
+  const [coldAttempt, setColdAttempt] = useState(1);
+  const [recorderTelemetry, setRecorderTelemetry] = useState<RecorderTelemetry>({
+    wsStatus: 'disconnected',
+    sttEngine: 'deepgram',
+    elapsedSeconds: 0,
+    permissionState: 'prompt',
+    uploadState: 'idle',
+  });
+  const [stepRows, setStepRows] = useState<PipelineStepRow[]>([]);
+  const [totalTimingSummary, setTotalTimingSummary] = useState('');
+  const [liveAnnouncement, setLiveAnnouncement] = useState(
+    'Standby. Register or choose a patient and start recording.'
+  );
+
+  // Patient intake (carries entered values forward across the session; WCAG 3.3.7)
+  const [patientMode, setPatientMode] = useState<'select' | 'new'>('new');
+  const [existingPatients, setExistingPatients] = useState<PatientResponse[]>([]);
+  const [patientName, setPatientName] = useState('');
+  const [patientAge, setPatientAge] = useState('');
+  const [patientGender, setPatientGender] = useState('Unknown');
+  const [patientContact, setPatientContact] = useState('');
+  const [patientNotes, setPatientNotes] = useState('');
+  const [activeLanguage, setActiveLanguage] = useState('auto');
+  const [activeSpeaker, setActiveSpeaker] = useState<'auto' | 'Doctor' | 'Patient'>('auto');
+
   const idempotencyKeyRef = useRef('');
   const isMountedRef = useRef(true);
   const { toasts, dismissToast, success: toastSuccess, error: toastError } = useToast();
@@ -64,86 +129,95 @@ export default function ConsultationPage() {
     };
   }, []);
 
-  // Patient Registration Details Mode & Fields
-  const [patientMode, setPatientMode] = useState<'select' | 'new'>('new');
-  const [existingPatients, setExistingPatients] = useState<any[]>([]);
-  const [patientName, setPatientName] = useState('');
-  const [patientAge, setPatientAge] = useState('');
-  const [patientGender, setPatientGender] = useState('Unknown');
-  const [patientContact, setPatientContact] = useState('');
-  const [patientNotes, setPatientNotes] = useState('');
-  const [activeLanguage, setActiveLanguage] = useState('auto');
-  const [activeSpeaker, setActiveSpeaker] = useState<'auto' | 'Doctor' | 'Patient'>('auto');
-
-  const fetchExistingPatients = async () => {
-    try {
-      const res = await authFetch(`${API_V1}/patients?limit=100`);
-      if (res.ok) {
-        setExistingPatients(await res.json());
+  const probeApi = useCallback(async (maxRetries = 3) => {
+    let delay = 3000;
+    for (let i = 0; i < maxRetries; i++) {
+      if (!isMountedRef.current) return;
+      if (i > 0) {
+        setColdAttempt(i + 1);
+        setApiColdState('waking');
+        setLiveAnnouncement(`Waking the API · usually 40s · attempt ${i + 1}`);
       }
-    } catch (err) {
-      console.error('Failed to load patients list:', err);
+      const slowHint = setTimeout(() => {
+        if (isMountedRef.current && apiColdState !== 'ready') {
+          setApiColdState('waking');
+        }
+      }, 1200);
+      try {
+        const res = await fetch(`${API_V1}/health`, {
+          signal: AbortSignal.timeout(10000),
+          cache: 'no-store',
+        });
+        clearTimeout(slowHint);
+        if (res.ok && isMountedRef.current) {
+          setApiColdState('ready');
+          return;
+        }
+      } catch {
+        clearTimeout(slowHint);
+      }
+      if (i < maxRetries - 1) {
+        setColdAttempt(i + 1);
+        setApiColdState('waking');
+        await new Promise((r) => setTimeout(r, delay));
+        delay *= 2;
+      }
     }
-  };
-
-  useEffect(() => {
-    fetchExistingPatients();
+    if (isMountedRef.current) setApiColdState('offline');
+    // Intentionally excludes apiColdState to probe only on mount / explicit retry
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Auto-scroll transcript container to bottom when new segments are added
-  useEffect(() => {
-    if (scrollContainerRef.current) {
-      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+  const fetchExistingPatients = useCallback(async () => {
+    try {
+      const res = await authFetch(`${API_V1}/patients/?limit=100`);
+      if (res.ok && isMountedRef.current) {
+        setExistingPatients((await res.json()) as PatientResponse[]);
+      }
+    } catch {
+      // Non-fatal in case API is still cold-starting
     }
-  }, [segments]);
+  }, []);
+
+  useEffect(() => {
+    void probeApi();
+    void fetchExistingPatients();
+  }, [probeApi, fetchExistingPatients]);
 
   const genSessionId = () => `session-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-  // Called by AudioRecorder when WebSocket delivers a transcript chunk
-  const handleTranscriptChunk = useCallback((chunk: TranscriptChunk) => {
-    let resolvedSpeaker = chunk.speaker || 'Doctor';
-    if (activeSpeaker !== 'auto') {
-      resolvedSpeaker = activeSpeaker;
-    }
+  const handleTranscriptChunk = useCallback(
+    (chunk: TranscriptChunk) => {
+      const resolvedSpeaker =
+        activeSpeaker !== 'auto' ? activeSpeaker : chunk.speaker || 'Doctor';
 
-    const newSeg: SpeakerSegment = {
-      speaker: resolvedSpeaker,
-      text: chunk.text,
-      start_time: chunk.timestamp,
-      end_time: chunk.timestamp + 1,
-      is_final: chunk.is_final,
-    };
+      const newSeg: SpeakerSegment = {
+        speaker: resolvedSpeaker,
+        text: chunk.text,
+        start_time: chunk.timestamp,
+        end_time: chunk.timestamp + 1,
+        is_final: chunk.is_final,
+      };
 
-    if (chunk.is_final) {
-      // Final result: replace the last interim segment (if any) with the final version
-      segmentCounterRef.current += 1;
       setSegments((prev) => {
-        // If the last segment was interim (not final), replace it
         if (prev.length > 0 && !prev[prev.length - 1].is_final) {
           return [...prev.slice(0, -1), newSeg];
         }
-        // Otherwise just append
         return [...prev, newSeg];
       });
-    } else {
-      // Interim result: update the last segment in-place for instant visual feedback
-      setSegments((prev) => {
-        if (prev.length > 0 && !prev[prev.length - 1].is_final) {
-          // Replace the last interim segment with the updated interim
-          return [...prev.slice(0, -1), newSeg];
-        }
-        // First interim for a new utterance — append it
-        return [...prev, newSeg];
-      });
-    }
-  }, [activeSpeaker]);
+    },
+    [activeSpeaker]
+  );
 
   const handleStart = () => {
     const sid = genSessionId();
     setSessionId(sid);
     setIsRecording(true);
-    // If starting a brand new consultation after a previous finalized one,
-    // clear the segments and generate a new Patient ID automatically if in 'new' mode.
+    setResult(null);
+    setStepRows([]);
+    setTotalTimingSummary('');
+    setLiveAnnouncement('Recording audio');
+
     if (result) {
       setSegments([]);
       if (patientMode === 'new') {
@@ -155,13 +229,17 @@ export default function ConsultationPage() {
         setPatientNotes('');
       }
     }
-    setResult(null);
-    setView('record');
-    segmentCounterRef.current = 0;
   };
 
   const handleStop = () => {
     setIsRecording(false);
+    setSegments((prev) => {
+      const wc = countWords(prev);
+      setLiveAnnouncement(
+        wc > 0 ? `Transcript ready, ${wc} words` : 'Recording stopped cleanly.'
+      );
+      return prev;
+    });
   };
 
   const handleClear = () => {
@@ -169,7 +247,10 @@ export default function ConsultationPage() {
     setSegments([]);
     setResult(null);
     setSessionId('');
+    setStepRows([]);
+    setTotalTimingSummary('');
     idempotencyKeyRef.current = '';
+    setLiveAnnouncement('Workspace cleared.');
     if (patientMode === 'new') {
       setPatientId(genPatientId());
       setPatientName('');
@@ -178,8 +259,6 @@ export default function ConsultationPage() {
       setPatientContact('');
       setPatientNotes('');
     }
-    setView('record');
-    segmentCounterRef.current = 0;
   };
 
   const handleEditTranscript = (index: number, newText: string) => {
@@ -189,9 +268,7 @@ export default function ConsultationPage() {
   const handleToggleSpeaker = (index: number) => {
     setSegments((prev) =>
       prev.map((s, i) =>
-        i === index
-          ? { ...s, speaker: s.speaker === 'Doctor' ? 'Patient' : 'Doctor' }
-          : s
+        i === index ? { ...s, speaker: s.speaker === 'Doctor' ? 'Patient' : 'Doctor' } : s
       )
     );
   };
@@ -203,58 +280,69 @@ export default function ConsultationPage() {
         speaker: s.speaker === 'Doctor' ? 'Patient' : 'Doctor',
       }))
     );
-    toastSuccess('Swapped all speakers (Doctor ↔ Patient)!');
+    setLiveAnnouncement('Swapped Doctor and Patient labels across transcript turns.');
   };
 
   const handleFinalize = async (forceNewAttempt = false) => {
     if (segments.length === 0) {
-      toastError('Cannot finalize: No transcription segments captured yet.');
+      toastError('Capture transcript segments before finalizing.');
       return;
     }
 
-    // Client-side intake form validation
     if (patientMode === 'new') {
       if (!patientName.trim()) {
-        toastError("Please enter the patient's Full Name before finalizing.");
+        toastError("Enter the patient's Full name before finalizing.");
         return;
       }
       if (!patientId.trim()) {
-        toastError('Please provide a valid Patient ID.');
+        toastError('Enter a valid Patient ID.');
         return;
       }
-      if (patientAge && (isNaN(parseInt(patientAge)) || parseInt(patientAge) <= 0)) {
-        toastError('Please enter a valid age greater than 0.');
+      if (patientAge && (Number.isNaN(parseInt(patientAge, 10)) || parseInt(patientAge, 10) <= 0)) {
+        toastError('Age must be greater than zero.');
         return;
       }
-    } else {
-      if (!patientId || patientId === '') {
-        toastError('Please choose a registered patient context before finalizing.');
-        return;
-      }
+    } else if (!patientId) {
+      toastError('Select a registered patient record before finalizing.');
+      return;
     }
 
     setIsProcessing(true);
-    setView('results');
-    setProcessingStage('Scribe');
+    setTotalTimingSummary('');
+    const tTotalStart = performance.now();
 
     if (forceNewAttempt || !idempotencyKeyRef.current) {
       idempotencyKeyRef.current = genIdempotencyKey();
     }
     const finalSessionId = forceNewAttempt || !sessionId ? genSessionId() : sessionId;
-    if (finalSessionId !== sessionId) {
-      setSessionId(finalSessionId);
-    }
+    if (finalSessionId !== sessionId) setSessionId(finalSessionId);
 
-    const stageTimer = setInterval(() => {
-      setProcessingStage((prev) => {
-        if (prev === 'Scribe') return 'Auditor';
-        if (prev === 'Auditor') return 'Billing';
-        return prev;
-      });
-    }, 3000);
+    setStepRows([
+      {
+        step: '1. Enqueue consultation',
+        detail: 'POST /api/v1/consultation/finalize (Idempotency-Key)',
+        status: 'running',
+        durationLabel: 'running…',
+      },
+      {
+        step: '2. Worker queue',
+        detail: 'Pending postgres job lease',
+        status: 'pending',
+        durationLabel: 'pending',
+      },
+      {
+        step: '3. Clinical pipeline',
+        detail: 'Scribe -> Auditor -> Billing -> FHIR bundle',
+        status: 'pending',
+        durationLabel: 'pending',
+      },
+    ]);
+    setLiveAnnouncement('Submitting transcript to consultation queue');
 
     try {
       const transcript = segments.map((s) => `${s.speaker}: ${s.text}`).join('\n');
+      const tEnqueueStart = performance.now();
+
       const res = await authFetch(`${API_V1}/consultation/finalize`, {
         method: 'POST',
         headers: {
@@ -267,76 +355,222 @@ export default function ConsultationPage() {
           transcript,
           speaker_segments: segments,
           patient_name: patientMode === 'new' ? patientName : undefined,
-          patient_age: patientMode === 'new' && patientAge ? parseInt(patientAge) : undefined,
+          patient_age:
+            patientMode === 'new' && patientAge ? parseInt(patientAge, 10) : undefined,
           patient_gender: patientMode === 'new' ? patientGender : undefined,
           patient_contact: patientMode === 'new' ? patientContact : undefined,
           patient_notes: patientMode === 'new' ? patientNotes : undefined,
         }),
       });
 
+      const enqueueMs = Math.round(performance.now() - tEnqueueStart);
+
       if (!res.ok) {
-        const errorText = await res.text();
-        console.error('Finalize error:', res.status, errorText);
-        toastError(`Finalization failed: ${res.status === 401 ? 'Authentication required' : 'Server error. Please try again.'}`);
+        const errPayload = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+        const msg =
+          res.status === 401
+            ? 'Authentication expired; sign in again.'
+            : res.status === 429
+            ? errPayload.detail || 'Rate limit or daily quota reached.'
+            : errPayload.detail || `Server error (${res.status}).`;
+
+        setStepRows((prev) =>
+          prev.map((row, idx) =>
+            idx === 0 ? { ...row, status: 'failed', durationLabel: `${enqueueMs} ms` } : row
+          )
+        );
+        setLiveAnnouncement(`Finalization rejected: ${msg}`);
+        toastError(msg);
         return;
       }
 
       const payload = await res.json();
 
-      // Synchronous result path (backward compatible)
+      // Direct result path
       if (!payload.status_url) {
+        const totalSec = ((performance.now() - tTotalStart) / 1000).toFixed(2);
+        const directRes = payload as ConsultationResult;
         idempotencyKeyRef.current = '';
-        setResult(payload);
-        if (payload.status === 'failed') {
-          toastError(
-            (payload.failure_reason && FAILURE_REASON_MESSAGES[payload.failure_reason as FailureReason]) ||
-              'Consultation processing failed.'
-          );
-        } else {
-          toastSuccess('Consultation finalized successfully!');
-          fetchExistingPatients();
-        }
+        setResult(directRes);
+        const ok = directRes.status !== 'failed';
+
+        setStepRows([
+          {
+            step: '1. Enqueue consultation',
+            detail: 'Returned complete payload synchronously',
+            status: 'done',
+            durationLabel: `${enqueueMs} ms`,
+          },
+          {
+            step: '2. Worker queue',
+            detail: 'Bypassed queue delay',
+            status: 'done',
+            durationLabel: '0.00s',
+          },
+          {
+            step: '3. Clinical pipeline',
+            detail: ok ? 'Scribe -> Auditor -> Billing -> FHIR bundle' : 'Pipeline halted safely',
+            status: ok ? 'done' : 'failed',
+            durationLabel: `${totalSec}s`,
+          },
+        ]);
+        setTotalTimingSummary(
+          `Finalised in ${totalSec}s · enqueue ${enqueueMs} ms · queue 0.00s · pipeline ${totalSec}s`
+        );
+        announceOutcome(directRes, totalSec);
+        if (ok) void fetchExistingPatients();
         return;
       }
 
       // Async 202 polling path
+      setStepRows([
+        {
+          step: '1. Enqueue consultation',
+          detail: `Accepted job #${payload.job_id ?? 'queued'}`,
+          status: 'done',
+          durationLabel: `${enqueueMs} ms`,
+        },
+        {
+          step: '2. Worker queue',
+          detail: 'Waiting for background worker pickup',
+          status: 'running',
+          durationLabel: 'queued…',
+        },
+        {
+          step: '3. Clinical pipeline',
+          detail: 'Scribe -> Auditor -> Billing -> FHIR bundle',
+          status: 'pending',
+          durationLabel: 'pending',
+        },
+      ]);
+      setLiveAnnouncement('Consultation queued. Waiting for clinical pipeline worker.');
+
       const statusUrl = payload.status_url.startsWith('http')
         ? payload.status_url
         : `${API_BASE_URL}${payload.status_url}`;
-      const maxPolls = 60;
-      for (let i = 0; i < maxPolls; i++) {
+
+      const tQueueStart = performance.now();
+      let tRunStart: number | null = null;
+      let queueMs = 0;
+
+      for (let i = 0; i < 60; i++) {
         if (!isMountedRef.current) return;
         await new Promise((r) => setTimeout(r, 1500));
         if (!isMountedRef.current) return;
+
         const pollRes = await authFetch(statusUrl);
         if (!pollRes.ok) continue;
-        const pollData: ConsultationResult = await pollRes.json();
-        if (pollData.status === 'queued' || pollData.status === 'running') {
+        const pollData = (await pollRes.json()) as ConsultationResult;
+
+        if (pollData.status === 'queued') {
+          const waited = ((performance.now() - tQueueStart) / 1000).toFixed(2);
+          setStepRows((prev) =>
+            prev.map((row, idx) =>
+              idx === 1 ? { ...row, status: 'running', durationLabel: `${waited}s` } : row
+            )
+          );
           continue;
         }
+
+        if (pollData.status === 'running') {
+          if (tRunStart === null) {
+            tRunStart = performance.now();
+            queueMs = tRunStart - tQueueStart;
+            setLiveAnnouncement('Running Scribe, Auditor, and Billing agents');
+          }
+          const qSec = (queueMs / 1000).toFixed(2);
+          const rSec = ((performance.now() - tRunStart) / 1000).toFixed(2);
+          setStepRows([
+            {
+              step: '1. Enqueue consultation',
+              detail: `Accepted job #${payload.job_id ?? ''}`,
+              status: 'done',
+              durationLabel: `${enqueueMs} ms`,
+            },
+            {
+              step: '2. Worker queue',
+              detail: 'Picked up by worker',
+              status: 'done',
+              durationLabel: `${qSec}s`,
+            },
+            {
+              step: '3. Clinical pipeline',
+              detail: 'Executing Scribe -> Auditor -> Billing',
+              status: 'running',
+              durationLabel: `${rSec}s`,
+            },
+          ]);
+          continue;
+        }
+
+        const tEnd = performance.now();
+        if (tRunStart === null) {
+          queueMs = 0;
+          tRunStart = tQueueStart;
+        }
+        const qSec = (queueMs / 1000).toFixed(2);
+        const rSec = ((tEnd - tRunStart) / 1000).toFixed(2);
+        const totalSec = ((tEnd - tTotalStart) / 1000).toFixed(2);
+        const ok = pollData.status !== 'failed';
+
         idempotencyKeyRef.current = '';
         setResult(pollData);
-        if (pollData.status === 'failed') {
-          toastError(
-            (pollData.failure_reason && FAILURE_REASON_MESSAGES[pollData.failure_reason]) ||
-              'Consultation processing failed.'
-          );
-        } else {
-          toastSuccess('Consultation finalized successfully!');
-          fetchExistingPatients();
-        }
+        setStepRows([
+          {
+            step: '1. Enqueue consultation',
+            detail: `Accepted job #${payload.job_id ?? ''}`,
+            status: 'done',
+            durationLabel: `${enqueueMs} ms`,
+          },
+          {
+            step: '2. Worker queue',
+            detail: 'Dequeued cleanly',
+            status: 'done',
+            durationLabel: `${qSec}s`,
+          },
+          {
+            step: '3. Clinical pipeline',
+            detail: ok ? 'SOAP, ICD-10, audit, FHIR bundle ready' : 'Halted safely without partial clinical output',
+            status: ok ? 'done' : 'failed',
+            durationLabel: `${rSec}s`,
+          },
+        ]);
+        setTotalTimingSummary(
+          `Finalised in ${totalSec}s · enqueue ${enqueueMs} ms · queue ${qSec}s · pipeline ${rSec}s`
+        );
+        announceOutcome(pollData, totalSec);
+        if (ok) void fetchExistingPatients();
         return;
       }
 
-      toastError('Processing is taking longer than expected. Check Consultation History shortly or retry.');
-    } catch (err) {
-      console.error('Finalize network error:', err);
-      toastError('Network error. Click Finalize again to retry safely.');
+      setLiveAnnouncement('Processing timed out while polling. Check History shortly.');
+      toastError('Pipeline timed out while polling. Retry finalize safely or inspect History.');
+    } catch {
+      setLiveAnnouncement('Network error submitting consultation. Transcript preserved.');
+      toastError('Network error. Click Finalize again to retry cleanly with the same key.');
     } finally {
-      clearInterval(stageTimer);
       setIsProcessing(false);
-      setProcessingStage('');
     }
+  };
+
+  const announceOutcome = (outcome: ConsultationResult, totalSec: string) => {
+    if (outcome.status === 'failed') {
+      const msg =
+        (outcome.failure_reason && FAILURE_REASON_MESSAGES[outcome.failure_reason]) ||
+        'Consultation processing failed.';
+      setLiveAnnouncement(`Consultation finalization failed: ${msg}`);
+      toastError(msg);
+      return;
+    }
+
+    const codeCount = outcome.billing_codes?.length ?? 0;
+    const flagCount = outcome.safety_flags?.filter((f) => f.requires_review || f.level === 'CRITICAL').length ?? 0;
+    const flagNotice =
+      flagCount > 0 ? ` Auditor flagged ${flagCount} item(s) for review.` : '';
+    setLiveAnnouncement(
+      `Finalized in ${totalSec}s. ${codeCount} billing code(s) generated.${flagNotice}`
+    );
+    toastSuccess(`Finalized in ${totalSec}s.`);
   };
 
   const handleDownloadPdf = async () => {
@@ -345,480 +579,532 @@ export default function ConsultationPage() {
       await generateReport({
         patientId,
         sessionId: sessionId || 'SESSION',
-        date: new Date().toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' }),
+        date: new Date().toLocaleDateString('en-IN', {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        }),
         segments,
         result,
       });
-    } catch (err) { console.error('PDF error:', err); }
-    finally { setPdfLoading(false); }
+    } finally {
+      setPdfLoading(false);
+    }
   };
 
+  const workspacePhase: WorkspacePhase = isProcessing
+    ? 'finalising'
+    : isRecording
+    ? recorderTelemetry.wsStatus === 'connected'
+      ? 'transcribing'
+      : 'recording'
+    : result?.status === 'failed'
+    ? 'failed'
+    : result?.status === 'succeeded'
+    ? 'done'
+    : apiColdState === 'waking'
+    ? 'cold_start'
+    : 'idle';
+
+  const wordTotal = countWords(segments);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
 
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-ink pb-4">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setView('record')}
-            className={`min-h-[44px] px-4 py-2 border font-sans text-meta font-medium transition-colors duration-state ease-ui ${
-              view === 'record'
-                ? 'border-ink bg-ink text-paper'
-                : 'border-rule bg-surface text-ink-70 hover:text-ink hover:border-ink'
-            }`}
-          >
-            Recording
-          </button>
-          <button
-            type="button"
-            onClick={() => setView('results')}
-            className={`min-h-[44px] px-4 py-2 border font-sans text-meta font-medium transition-colors duration-state ease-ui ${
-              view === 'results'
-                ? 'border-ink bg-ink text-paper'
-                : 'border-rule bg-surface text-ink-70 hover:text-ink hover:border-ink'
-            }`}
-          >
-            Results{result ? ' (ready)' : ''}
-          </button>
+      {/* Workspace Header + Live Announcement Region + Anchor Jump Strip */}
+      <div className="border-b border-ink pb-4 space-y-4">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <StatusChip
+                variant={
+                  workspacePhase === 'failed'
+                    ? 'review'
+                    : workspacePhase === 'done'
+                    ? 'ok'
+                    : workspacePhase === 'recording' ||
+                      workspacePhase === 'transcribing' ||
+                      workspacePhase === 'finalising'
+                    ? 'active'
+                    : 'neutral'
+                }
+                livePulse={
+                  workspacePhase === 'recording' ||
+                  workspacePhase === 'transcribing' ||
+                  workspacePhase === 'finalising'
+                }
+                label={`State: ${workspacePhase.replace('_', ' ')}`}
+              />
+              {sessionId ? (
+                <span className="font-mono text-micro text-ink-70">Session {sessionId}</span>
+              ) : null}
+            </div>
+
+            <h1 className="text-h1 text-ink">Consultation workspace</h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {result && result.status !== 'failed' ? (
+              <Button variant="primary" onClick={() => void handleDownloadPdf()} disabled={pdfLoading}>
+                {pdfLoading ? 'Generating PDF…' : 'Download PDF report'}
+              </Button>
+            ) : null}
+          </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          {segments.length > 0 ? (
-            <span className="font-mono text-meta text-ink-70 tabular-nums">
-              {segments.length} segments
-            </span>
-          ) : null}
-          {view === 'results' && result ? (
-            <Button variant="primary" size="sm" onClick={handleDownloadPdf} disabled={pdfLoading}>
-              {pdfLoading ? 'Generating…' : 'Download PDF Report'}
+        {/* Designed Render free-tier cold-start status bar (Section 4.5) */}
+        {apiColdState !== 'ready' ? (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 border border-ink bg-surface px-4 py-3"
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <StatusChip
+                variant={apiColdState === 'waking' ? 'active' : 'review'}
+                livePulse={apiColdState === 'waking'}
+                label={
+                  apiColdState === 'waking'
+                    ? `Waking the API · usually 40s · attempt ${coldAttempt}`
+                    : 'API unreachable · cold start or offline'
+                }
+              />
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => void probeApi(3)}>
+              Retry check
             </Button>
-          ) : null}
+          </div>
+        ) : null}
+
+        {/* WCAG 4.1.3 Polite Status Region + Section Quick Anchors */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border border-rule bg-surface px-4 py-2">
+          <p
+            role="status"
+            aria-live="polite"
+            className="font-mono text-meta text-ink"
+            data-testid="consultation-live-status"
+          >
+            {liveAnnouncement}
+          </p>
+
+          <nav aria-label="Workspace sections" className="flex flex-wrap items-center gap-4 font-mono text-micro text-ink-70">
+            <a href="#workspace-recording" className="hover:text-ink underline-offset-4 hover:underline">
+              1. Recording
+            </a>
+            <a href="#workspace-transcript" className="hover:text-ink underline-offset-4 hover:underline">
+              2. Transcript
+            </a>
+            <a href="#workspace-soap" className="hover:text-ink underline-offset-4 hover:underline">
+              3. SOAP note
+            </a>
+            <a href="#workspace-billing" className="hover:text-ink underline-offset-4 hover:underline">
+              4. Billing
+            </a>
+            <a href="#workspace-fhir" className="hover:text-ink underline-offset-4 hover:underline">
+              5. FHIR
+            </a>
+          </nav>
         </div>
       </div>
 
-      {/* Recording view */}
-      {view === 'record' && (
-        <div className="space-y-6">
-          {/* Patient Selection & Registration Form */}
-          <div className="border border-ink bg-surface p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
-              <span className="font-mono text-meta font-medium text-ink">Patient information</span>
-              <div className="flex items-center border border-ink bg-paper">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPatientMode('new');
-                    setPatientId(genPatientId());
-                  }}
+      {/* Patient Intake Context (WCAG 3.3.7 carries entered state cleanly forward) */}
+      <section aria-labelledby="heading-intake" className="border border-ink bg-surface p-4 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
+          <h2 id="heading-intake" className="text-h3 text-ink">
+            Patient context
+          </h2>
+
+          <div className="flex items-center border border-ink bg-paper">
+            <button
+              type="button"
+              onClick={() => {
+                setPatientMode('new');
+                if (!patientName.trim()) setPatientId(genPatientId());
+              }}
+              disabled={isRecording}
+              className={`min-h-[36px] px-3 py-1 font-mono text-micro transition-colors duration-state ease-ui ${
+                patientMode === 'new' ? 'bg-ink text-paper' : 'bg-paper text-ink-70 hover:text-ink'
+              }`}
+            >
+              New patient
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPatientMode('select');
+                void fetchExistingPatients();
+              }}
+              disabled={isRecording}
+              className={`min-h-[36px] px-3 py-1 font-mono text-micro border-l border-ink transition-colors duration-state ease-ui ${
+                patientMode === 'select' ? 'bg-ink text-paper' : 'bg-paper text-ink-70 hover:text-ink'
+              }`}
+            >
+              Registered
+            </button>
+          </div>
+        </div>
+
+        {patientMode === 'select' ? (
+          <Field label="Select registered patient record" htmlFor="consult-existing-patient">
+            {existingPatients.length === 0 ? (
+              <p className="font-sans text-body text-ink-70 py-1">
+                No registered patients returned. Switch to New patient to enter intake details.
+              </p>
+            ) : (
+              <select
+                id="consult-existing-patient"
+                value={patientId}
+                onChange={(e) => {
+                  const pid = e.target.value;
+                  setPatientId(pid);
+                  const matched = existingPatients.find((p) => p.patient_id === pid);
+                  if (matched) toastSuccess(`Selected ${matched.name || pid}`);
+                }}
+                disabled={isRecording}
+                className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink"
+              >
+                <option value="">-- Choose patient record --</option>
+                {existingPatients.map((p) => (
+                  <option key={p.patient_id} value={p.patient_id}>
+                    {p.patient_id} · {p.name || 'Anonymous'} · {p.gender || 'Unknown'} (
+                    {p.age ? `${p.age} yrs` : 'Age N/A'})
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Field label="Patient ID" required>
+                <TextField
+                  mono
+                  value={patientId}
+                  onChange={(e) => setPatientId(e.target.value)}
                   disabled={isRecording}
-                  className={`min-h-[36px] px-3 py-1 font-mono text-micro transition-colors duration-state ease-ui ${
-                    patientMode === 'new' ? 'bg-ink text-paper' : 'bg-paper text-ink-70 hover:text-ink'
-                  }`}
-                >
-                  New patient
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPatientMode('select');
-                    fetchExistingPatients();
-                  }}
+                  placeholder="PAT-XXXX"
+                />
+              </Field>
+              <Field label="Full name" required>
+                <TextField
+                  value={patientName}
+                  onChange={(e) => setPatientName(e.target.value)}
                   disabled={isRecording}
-                  className={`min-h-[36px] px-3 py-1 font-mono text-micro border-l border-ink transition-colors duration-state ease-ui ${
-                    patientMode === 'select' ? 'bg-ink text-paper' : 'bg-paper text-ink-70 hover:text-ink'
-                  }`}
-                >
-                  Registered
-                </button>
-              </div>
+                  placeholder="Rohan Kulkarni"
+                />
+              </Field>
             </div>
 
-            {patientMode === 'select' ? (
-              <div className="space-y-2">
-                <label
-                  htmlFor="consult-existing-patient"
-                  className="block font-sans text-meta font-medium text-ink"
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Field label="Age">
+                <TextField
+                  type="number"
+                  mono
+                  value={patientAge}
+                  onChange={(e) => setPatientAge(e.target.value)}
+                  disabled={isRecording}
+                  placeholder="34"
+                />
+              </Field>
+              <Field label="Gender" htmlFor="consult-gender">
+                <select
+                  id="consult-gender"
+                  value={patientGender}
+                  onChange={(e) => setPatientGender(e.target.value)}
+                  disabled={isRecording}
+                  className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink"
                 >
-                  Select active patient record
-                </label>
-                {existingPatients.length === 0 ? (
-                  <p className="font-sans text-body text-ink-70 py-1">
-                    No patients registered yet. Switch to New patient above.
-                  </p>
-                ) : (
-                  <select
-                    id="consult-existing-patient"
-                    value={patientId}
-                    onChange={(e) => {
-                      const pid = e.target.value;
-                      setPatientId(pid);
-                      const matched = existingPatients.find((p) => p.patient_id === pid);
-                      if (matched) {
-                        toastSuccess(`Loaded context for ${matched.name || pid}`);
-                      }
-                    }}
-                    disabled={isRecording}
-                    className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink"
-                  >
-                    <option value="">-- Choose patient record --</option>
-                    {existingPatients.map((p) => (
-                      <option key={p.patient_id} value={p.patient_id}>
-                        {p.patient_id} · {p.name || 'Anonymous'} · {p.gender || 'Unknown'} (
-                        {p.age ? `${p.age} yrs` : 'Age N/A'})
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="consult-patient-id"
-                      className="block font-sans text-meta font-medium text-ink"
-                    >
-                      Patient ID
-                    </label>
-                    <input
-                      id="consult-patient-id"
-                      type="text"
-                      value={patientId}
-                      onChange={(e) => setPatientId(e.target.value)}
-                      disabled={isRecording}
-                      className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-mono text-meta text-ink focus:border-ink"
-                      placeholder="PAT-XXXX"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="consult-patient-name"
-                      className="block font-sans text-meta font-medium text-ink"
-                    >
-                      Full name
-                    </label>
-                    <input
-                      id="consult-patient-name"
-                      type="text"
-                      value={patientName}
-                      onChange={(e) => setPatientName(e.target.value)}
-                      disabled={isRecording}
-                      className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink"
-                      placeholder="Rohan Kulkarni"
-                    />
-                  </div>
-                </div>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Other">Other</option>
+                  <option value="Unknown">Unknown</option>
+                </select>
+              </Field>
+              <Field label="Contact">
+                <TextField
+                  value={patientContact}
+                  onChange={(e) => setPatientContact(e.target.value)}
+                  disabled={isRecording}
+                  placeholder="Phone or clinic extension"
+                />
+              </Field>
+            </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="consult-patient-age"
-                      className="block font-sans text-meta font-medium text-ink"
-                    >
-                      Age
-                    </label>
-                    <input
-                      id="consult-patient-age"
-                      type="number"
-                      value={patientAge}
-                      onChange={(e) => setPatientAge(e.target.value)}
-                      disabled={isRecording}
-                      className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-mono text-meta text-ink focus:border-ink"
-                      placeholder="35"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="consult-patient-gender"
-                      className="block font-sans text-meta font-medium text-ink"
-                    >
-                      Gender
-                    </label>
-                    <select
-                      id="consult-patient-gender"
-                      value={patientGender}
-                      onChange={(e) => setPatientGender(e.target.value)}
-                      disabled={isRecording}
-                      className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink"
-                    >
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
-                      <option value="Unknown">Unknown</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1">
-                    <label
-                      htmlFor="consult-patient-contact"
-                      className="block font-sans text-meta font-medium text-ink"
-                    >
-                      Contact details
-                    </label>
-                    <input
-                      id="consult-patient-contact"
-                      type="text"
-                      value={patientContact}
-                      onChange={(e) => setPatientContact(e.target.value)}
-                      disabled={isRecording}
-                      className="w-full min-h-[44px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink"
-                      placeholder="Phone or clinic email"
-                    />
-                  </div>
-                </div>
+            <Field label="Clinical intake notes">
+              <TextField
+                multiline
+                rows={2}
+                value={patientNotes}
+                onChange={(e) => setPatientNotes(e.target.value)}
+                disabled={isRecording}
+                placeholder="Presenting complaint or baseline context…"
+              />
+            </Field>
+          </div>
+        )}
+      </section>
 
-                <div className="space-y-1">
-                  <label
-                    htmlFor="consult-patient-notes"
-                    className="block font-sans text-meta font-medium text-ink"
-                  >
-                    Clinical intake notes
-                  </label>
-                  <textarea
-                    id="consult-patient-notes"
-                    value={patientNotes}
-                    onChange={(e) => setPatientNotes(e.target.value)}
-                    disabled={isRecording}
-                    className="w-full min-h-[64px] rounded-control border border-rule bg-surface px-3 py-2 font-sans text-body text-ink focus:border-ink resize-y"
-                    placeholder="Presenting complaints, duration, or relevant background…"
-                  />
-                </div>
-              </div>
-            )}
+      {/* 1. Recording state & 12-bar DOM level meter */}
+      <section
+        id="workspace-recording"
+        aria-labelledby="heading-recording"
+        className="border border-ink bg-surface p-4 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-rule pb-3">
+          <div className="space-y-1">
+            <h2 id="heading-recording" className="text-h2 text-ink">
+              1. Recording and audio level
+            </h2>
+            <p className="font-sans text-meta text-ink-70">
+              Captures 16 kHz mono PCM over WebSocket with 12-bar DOM scaleY monitoring
+            </p>
+          </div>
 
-            {sessionId ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-meta text-ink-70 border-t border-rule pt-3">
-                <span>Patient: {patientId}</span>
-                <span>Session: {sessionId.slice(0, 20)}…</span>
-              </div>
+          <div className="flex items-center gap-2 min-w-0">
+            <label htmlFor="consult-language" className="font-mono text-meta text-ink-70 shrink-0">
+              Language
+            </label>
+            <select
+              id="consult-language"
+              value={activeLanguage}
+              onChange={(e) => setActiveLanguage(e.target.value)}
+              disabled={isRecording}
+              className="w-full sm:w-auto min-h-[44px] rounded-control border border-rule bg-surface px-3 py-1 font-mono text-meta text-ink focus:border-ink"
+            >
+              <option value="auto">Auto-detect</option>
+              <option value="en">English</option>
+              <option value="hi">Hindi (हिन्दी)</option>
+              <option value="es">Spanish</option>
+            </select>
+          </div>
+        </div>
+
+        <AudioRecorder
+          sessionId={sessionId || 'pending'}
+          patientId={patientId}
+          onTranscriptChunk={handleTranscriptChunk}
+          isRecording={isRecording}
+          onToggleRecording={() => (isRecording ? handleStop() : handleStart())}
+          language={activeLanguage}
+          disabled={isProcessing}
+          onTelemetryChange={setRecorderTelemetry}
+        />
+
+        {isRecording ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-3">
+            <span className="font-mono text-micro text-ink-70">Active speaker override</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {(['auto', 'Doctor', 'Patient'] as const).map((spk) => (
+                <Button
+                  key={spk}
+                  type="button"
+                  size="sm"
+                  variant={activeSpeaker === spk ? 'primary' : 'secondary'}
+                  onClick={() => setActiveSpeaker(spk)}
+                >
+                  {spk === 'auto' ? 'Auto-detect' : `Force ${spk}`}
+                </Button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </section>
+
+      {/* 2. Live Transcript (<ol>, speaker attribution, Swap speakers button, Finalize) */}
+      <section
+        id="workspace-transcript"
+        aria-labelledby="heading-transcript"
+        className="border border-ink bg-surface p-4 space-y-4"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
+          <div className="space-y-1">
+            <h2 id="heading-transcript" className="text-h2 text-ink">
+              2. Live transcript
+            </h2>
+            <p className="font-mono text-micro text-ink-70 tabular-nums">
+              {segments.length} turn{segments.length === 1 ? '' : 's'} · {wordTotal} word
+              {wordTotal === 1 ? '' : 's'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleSwapAllSpeakers}
+              disabled={segments.length === 0}
+            >
+              <SwapIcon size={16} />
+              <span>Swap speakers</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => void handleFinalize(false)}
+              disabled={segments.length === 0 || isRecording || isProcessing}
+            >
+              {isProcessing ? 'Finalising…' : 'Finalize consultation'}
+            </Button>
+
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleClear}
+              disabled={isRecording || isProcessing}
+            >
+              Clear
+            </Button>
+          </div>
+        </div>
+
+        <SpeakerLabels segments={segments} />
+
+        <LiveTranscript
+          segments={segments}
+          onEdit={handleEditTranscript}
+          onToggleSpeaker={handleToggleSpeaker}
+        />
+
+        {result?.redacted_transcript ? (
+          <details className="border border-rule bg-paper p-3">
+            <summary className="cursor-pointer font-mono text-meta text-ink min-h-[32px] flex items-center">
+              PII-redacted transcript sent to agents
+            </summary>
+            <p className="mt-2 font-mono text-meta text-ink-70 whitespace-pre-wrap">
+              {result.redacted_transcript}
+            </p>
+          </details>
+        ) : null}
+      </section>
+
+      {/* Pipeline Per-Step Execution & Timing Summary */}
+      {(isProcessing || stepRows.length > 0 || result?.status === 'failed') && (
+        <section
+          aria-labelledby="heading-pipeline-steps"
+          className="border border-ink bg-surface p-4 space-y-4"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="heading-pipeline-steps" className="text-h2 text-ink">
+              Pipeline execution
+            </h2>
+            {totalTimingSummary ? (
+              <span
+                data-testid="finalize-timing-summary"
+                className="font-mono text-meta text-ink tabular-nums"
+              >
+                {totalTimingSummary}
+              </span>
             ) : null}
           </div>
 
-          {/* Audio Recorder container */}
-          <div className="border border-ink bg-surface p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
-              <div>
-                <h2 className="font-mono text-meta font-medium text-ink">Live capture</h2>
-                <p className="font-sans text-meta text-ink-70">
-                  Streams 16 kHz mono PCM over WebSocket to Deepgram / Whisper
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <label htmlFor="consult-language" className="font-mono text-meta text-ink-70">
-                  Language
-                </label>
-                <select
-                  id="consult-language"
-                  value={activeLanguage}
-                  onChange={(e) => setActiveLanguage(e.target.value)}
-                  disabled={isRecording}
-                  className="min-h-[44px] rounded-control border border-rule bg-surface px-3 py-1 font-mono text-meta text-ink focus:border-ink"
-                >
-                  <option value="auto">Auto-detect</option>
-                  <option value="en">English</option>
-                  <option value="hi">Hindi (हिन्दी)</option>
-                  <option value="es">Spanish</option>
-                </select>
-              </div>
-            </div>
-
-            <AudioRecorder
-              sessionId={sessionId || 'pending'}
-              patientId={patientId}
-              onTranscriptChunk={handleTranscriptChunk}
-              isRecording={isRecording}
-              onToggleRecording={() => (isRecording ? handleStop() : handleStart())}
-              language={activeLanguage}
-            />
-
-            {isRecording && (
-              <div className="flex flex-col items-center gap-2 pt-4 border-t border-rule">
-                <span className="font-mono text-micro text-ink-70">Active speaker override</span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {(['auto', 'Doctor', 'Patient'] as const).map((spk) => (
-                    <Button
-                      key={spk}
-                      type="button"
-                      size="sm"
-                      variant={activeSpeaker === spk ? 'primary' : 'secondary'}
-                      onClick={() => setActiveSpeaker(spk)}
-                    >
-                      {spk === 'auto' ? 'Auto-detect' : `Force ${spk}`}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {segments.length > 0 && <SpeakerLabels segments={segments} />}
-
-          {(segments.length > 0 || isRecording) && (
-            <div className="border border-ink bg-surface p-6 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
-                <div className="flex items-center gap-3">
-                  <h2 className="font-mono text-meta font-medium text-ink">Live transcript</h2>
-                  {segments.length > 0 ? (
-                    <Button type="button" variant="secondary" size="sm" onClick={handleSwapAllSpeakers}>
-                      Swap speakers
-                    </Button>
-                  ) : null}
-                </div>
-                <span className="font-mono text-meta text-ink-70 tabular-nums">
-                  {segments.length} segments
-                </span>
-              </div>
-              <div ref={scrollContainerRef} className="max-h-[320px] overflow-y-auto">
-                <LiveTranscript
-                  segments={segments}
-                  onEdit={handleEditTranscript}
-                  onToggleSpeaker={handleToggleSpeaker}
-                />
-              </div>
-            </div>
-          )}
-
-          {segments.length === 0 && !isRecording && (
-            <div className="border border-rule bg-surface p-8 text-center space-y-1">
-              <p className="font-sans text-body text-ink font-medium">Ready to record</p>
-              <p className="font-sans text-meta text-ink-70">
-                Start recording to stream audio in real time for live diarized transcription.
-              </p>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border border-ink bg-surface px-4 py-3">
-            {!isRecording ? (
-              <Button variant="primary" onClick={handleStart} disabled={isProcessing}>
-                Start recording
-              </Button>
-            ) : (
-              <Button variant="danger" onClick={handleStop}>
-                Stop recording
-              </Button>
-            )}
-
-            <div className="flex items-center gap-2">
-              <Button
-                variant="primary"
-                onClick={() => handleFinalize(false)}
-                disabled={segments.length === 0 || isRecording || isProcessing}
-              >
-                {isProcessing ? 'Processing…' : 'Finalize'}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={handleClear}
-                disabled={isRecording || isProcessing}
-              >
-                Clear
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Results view */}
-      {view === 'results' && (
-        <div className="space-y-6 pb-8">
-          {isProcessing && (
-            <div className="border border-ink bg-surface p-8 text-center space-y-4">
-              <p role="status" aria-live="polite" className="font-mono text-meta text-ink">
-                Processing consultation pipeline…
-              </p>
-              <div className="flex flex-wrap justify-center gap-6">
-                {['Scribe', 'Auditor', 'Billing'].map((stage) => (
-                  <span
-                    key={stage}
-                    className={`font-mono text-meta ${
-                      processingStage === stage ? 'text-ink underline underline-offset-4 font-medium' : 'text-ink-55'
-                    }`}
-                  >
-                    {stage}
-                  </span>
+          {stepRows.length > 0 ? (
+            <Table regionLabel="Pipeline execution step timings">
+              <TableCaption srOnly>
+                Measured wall-clock timing per finalize execution step
+              </TableCaption>
+              <TableHead>
+                <TableRow>
+                  <TableHeaderCell>Stage</TableHeaderCell>
+                  <TableHeaderCell>Detail</TableHeaderCell>
+                  <TableHeaderCell>Status</TableHeaderCell>
+                  <TableHeaderCell numeric>Elapsed</TableHeaderCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {stepRows.map((row) => (
+                  <TableRow key={row.step}>
+                    <TableCell mono className="font-medium whitespace-nowrap">
+                      {row.step}
+                    </TableCell>
+                    <TableCell className="text-ink-70">{row.detail}</TableCell>
+                    <TableCell>
+                      <StatusChip
+                        variant={
+                          row.status === 'done'
+                            ? 'ok'
+                            : row.status === 'failed'
+                            ? 'review'
+                            : row.status === 'running'
+                            ? 'active'
+                            : 'neutral'
+                        }
+                        livePulse={row.status === 'running'}
+                        label={row.status === 'failed' ? 'Failed · Requires review' : row.status}
+                      />
+                    </TableCell>
+                    <TableCell numeric>{row.durationLabel}</TableCell>
+                  </TableRow>
                 ))}
-              </div>
-              <p className="font-mono text-micro text-ink-55">
-                Transcript -&gt; SOAP Note -&gt; Clinical Audit -&gt; Billing Codes -&gt; FHIR Bundle
-              </p>
-            </div>
-          )}
+              </TableBody>
+            </Table>
+          ) : null}
 
-          {!isProcessing && !result && (
-            <div className="border border-rule bg-surface p-8 text-center space-y-3">
-              <p className="font-sans text-body text-ink-70">
-                No finalized note yet. Record a consultation and select Finalize.
-              </p>
-              <Button variant="secondary" onClick={() => setView('record')}>
-                Go to recording
-              </Button>
-            </div>
-          )}
-
-          {result && result.status === 'failed' && (
-            <div className="border border-accent bg-surface p-6 space-y-4">
+          {result && result.status === 'failed' ? (
+            <div role="alert" className="border border-accent bg-paper p-4 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="space-y-1">
-                  <p className="font-sans text-h3 text-accent">
-                    Consultation note could not be generated — Requires review
+                  <p className="flex items-center gap-2 font-sans text-h3 text-accent">
+                    <WarningIcon size={18} />
+                    <span>Finalization failed — Requires review</span>
                   </p>
-                  <p className="font-sans text-body text-ink-70">
+                  <p className="font-sans text-body text-ink">
                     {(result.failure_reason && FAILURE_REASON_MESSAGES[result.failure_reason]) ||
-                      'Clinical note generation failed safely without modifying clinical data.'}
+                      'Consultation note generation halted safely without corrupting clinical output.'}
                   </p>
                 </div>
-                <Button variant="primary" onClick={() => handleFinalize(true)} disabled={isProcessing}>
+
+                <Button
+                  variant="primary"
+                  onClick={() => void handleFinalize(true)}
+                  disabled={isProcessing}
+                >
                   Retry finalize
                 </Button>
               </div>
+
               {result.raw_transcript ? (
-                <div className="border border-rule bg-paper p-4 space-y-2">
-                  <p className="font-mono text-meta font-medium text-ink">Preserved raw transcript</p>
-                  <p className="font-sans text-body text-ink-70 whitespace-pre-wrap max-h-[200px] overflow-y-auto">
+                <div className="border border-rule bg-surface p-3 space-y-1">
+                  <p className="font-mono text-micro text-ink-70">Preserved raw transcript</p>
+                  <p className="font-sans text-meta text-ink whitespace-pre-wrap max-h-[180px] overflow-y-auto">
                     {result.raw_transcript}
                   </p>
                 </div>
               ) : null}
-              <Button variant="secondary" onClick={() => setView('record')}>
-                Back to recording
-              </Button>
             </div>
-          )}
-
-          {result && result.status !== 'failed' && (
-            <>
-              <div className="border border-ink bg-surface px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-6 font-mono text-meta text-ink">
-                  <span>Patient: {patientId}</span>
-                  <span>Segments: {segments.length}</span>
-                  <span>Score: {result.confidence_score}%</span>
-                </div>
-                <Button variant="secondary" size="sm" onClick={() => setView('record')}>
-                  Back to recording
-                </Button>
-              </div>
-
-              <SOAPNote soap={result.soap} confidenceScore={result.confidence_score} isLoading={false} />
-              <SafetyAlerts flags={result.safety_flags || []} />
-              <BillingCodes codes={result.billing_codes || []} />
-              <FHIRActions sessionId={sessionId} intents={result.intents || []} fhirBundle={result.fhir_bundle} />
-
-              <div className="border border-ink bg-surface p-6 flex flex-wrap items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <p className="font-sans text-h3 text-ink">Clinical report</p>
-                  <p className="font-sans text-meta text-ink-70">
-                    Export SOAP note, ICD-10 candidates, and structured summary to PDF
-                  </p>
-                </div>
-                <Button variant="primary" onClick={handleDownloadPdf} disabled={pdfLoading}>
-                  {pdfLoading ? 'Generating…' : 'Download PDF'}
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
+          ) : null}
+        </section>
       )}
+
+      {/* 3. Four SOAP Sections */}
+      <div id="workspace-soap" className="scroll-mt-rail">
+        <SOAPNote
+          soap={result?.status !== 'failed' ? result?.soap ?? null : null}
+          confidenceScore={result?.status !== 'failed' ? result?.confidence_score : undefined}
+          isLoading={isProcessing}
+        />
+      </div>
+
+      {/* 4. Safety Audit & ICD-10 Billing Table */}
+      <div id="workspace-safety" className="scroll-mt-rail">
+        <SafetyAlerts
+          flags={result?.safety_flags || []}
+          hasResult={Boolean(result && result.status !== 'failed')}
+        />
+      </div>
+
+      <div id="workspace-billing" className="scroll-mt-rail">
+        <BillingCodes codes={result?.status !== 'failed' ? result?.billing_codes || [] : []} />
+      </div>
+
+      {/* 5. Clinical Intents & FHIR R4 Bundle */}
+      <div id="workspace-fhir" className="scroll-mt-rail">
+        <FHIRActions
+          sessionId={sessionId}
+          intents={result?.status !== 'failed' ? result?.intents || [] : []}
+          fhirBundle={result?.status !== 'failed' ? result?.fhir_bundle : null}
+        />
+      </div>
     </div>
   );
 }
